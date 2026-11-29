@@ -14,6 +14,23 @@ USB ストレージとして接続する DAP（デジタルオーディオプレ
 
 画面の設計意図は [docs/DESIGN.md](docs/DESIGN.md) にまとめています。
 
+## 画面
+
+スクリーンショットはすべてモックアップデータです（`scripts/demo_seed.py` で再現できます）。
+
+| | |
+|---|---|
+| ![デバイス表示](docs/screenshots/device.png) | ![転送中](docs/screenshots/transfer.png) |
+| **デバイス表示** — 入っていないアルバムは退色。ホバーで青の `+`、編集後に未同期のものは琥珀の `↻` | **転送中** — ジャケットの下端とサイドバー下部に進捗 |
+| ![アルバム](docs/screenshots/album.png) | ![編集中](docs/screenshots/album-edit.png) |
+| **アルバムのシート** — チップでデバイスごとに転送・更新・取り除き | **編集** — 文字のまま書き換え、離れた時点で保存 |
+| ![デバイス設定](docs/screenshots/device-settings.png) | ![CD](docs/screenshots/cd.png) |
+| **デバイス設定** — 色、容量、パステンプレートとそのプレビュー | **CD** — MusicBrainz の候補を切り替えて確認 |
+| ![CD 取り込み中](docs/screenshots/cd-ripping.png) | ![ダーク](docs/screenshots/album-dark.png) |
+| **CD 取り込み中** — 現在の曲を強調、済んだ曲の時間が緑に | **ダークモード** — OS の設定に従う |
+
+<img src="docs/screenshots/mobile.png" width="260" alt="スマートフォン">
+
 ## 起動
 
 ```sh
@@ -102,10 +119,13 @@ web/           ビルド工程のない素の HTML / CSS / JS
 
 ```sh
 pip install -r requirements.txt
-mkdir -p /tmp/dap1
-DAPDOCK_DATA=./data DAPDOCK_MOUNT_ROOT=/tmp/mnt DAPDOCK_FAKE_DEVICES=/tmp/dap1 \
+mkdir -p /tmp/dap1 /tmp/dap2
+DAPDOCK_DATA=./data DAPDOCK_MOUNT_ROOT=/tmp/mnt DAPDOCK_FAKE_DEVICES=/tmp/dap1,/tmp/dap2 \
   uvicorn app.main:app --reload --port 8080
 ```
+
+別の端末で `python scripts/demo_seed.py http://localhost:8080` を実行すると、
+スクリーンショットと同じモックアップデータ（アルバム 14 枚、デバイス 2 台、同期済み・要更新・未転送の各状態）が入ります。
 
 `DAPDOCK_FAKE_DEVICES` に渡したディレクトリに `.fake-device.json`
 （`{"vendor": "Sony", "model": "NW-A306", "label": "WALKMAN"}`）を置くと、その名前で現れます。

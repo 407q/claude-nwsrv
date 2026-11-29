@@ -216,8 +216,8 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .card:hover .cv { transform: translateY(-2px); }
 .card:active .cv { transform: none; }
 .card .meta { padding-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; }
-.card .t { font-size: 14px; font-weight: 500; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .a { font-size: 13px; color: var(--fg-muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .t { grid-column: 1 / -1; font-size: 14px; font-weight: 500; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .a { grid-column: 1; font-size: 13px; color: var(--fg-muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .dots { grid-row: 2; grid-column: 2; display: flex; gap: 4px; align-items: center; }
 .card .dots .dot { width: 6px; height: 6px; }
 .card .dots .dot.ring { box-shadow: inset 0 0 0 1.5px var(--c); }
@@ -345,7 +345,8 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .tr:hover { background: var(--hover); }
 .tr:hover::before, .tr:hover + .tr::before { opacity: 0; }
 .tr .no { width: 100%; text-align: right; font-size: 12px; color: var(--fg-muted); padding: 2px 4px; margin: 0; }
-.tr .ed { font-size: 14px; }
+/* Inside a row the columns sit 8px apart, so fields stay within their own column. */
+.tr .ed { font-size: 14px; width: 100%; margin: 0; }
 .tr .ed.sm { font-size: 13px; }
 .tr .dur { font-size: 12px; color: var(--fg-muted); text-align: right; }
 .tr .del { opacity: 0; }
