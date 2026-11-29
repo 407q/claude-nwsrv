@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import db, devices, jobs, library, online, transfer
+from . import art, devices, jobs, online, settings, tags, tray
 from .config import CD_DEVICE, DATA_DIR
 
 CDROMREADTOCHDR = 0x5305
@@ -99,7 +99,7 @@ def disc_id(toc: list[dict]):
 def status() -> dict:
     st = drive_status()
     out = {"drive": st != "none", "state": st,
-           "busy": any(j["lane"] == "cd" for j in jobs.active_for())}
+           "busy": bool(jobs.active("cd"))}
     if st != "disc":
         with _cache_lock:
             _cache.update(discid=None, info=None)
@@ -154,35 +154,34 @@ def _rip_track(num: int, sectors: int, wav: Path, on_frac):
                            or f"cdparanoia failed on track {num}")
 
 
-def _encode(wav: Path, flac: Path):
+def _encode(wav: Path, flac: Path, level: int):
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav),
-                        "-map_metadata", "-1", "-c:a", "flac", "-compression_level", "8",
+                        "-map_metadata", "-1", "-c:a", "flac", "-compression_level", str(level),
                         "-ar", "44100", "-ac", "2", "-sample_fmt", "s16", str(flac)],
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[-300:] or "ffmpeg failed")
 
 
-def _do_rip(job, meta: dict, device_ids: list[str], eject_after: bool):
+def _do_rip(job, meta: dict, device_id: str | None):
+    """Rip every track into the tray, then (if a mounted DAP was chosen) write it there."""
     info = status()
     if info.get("state") != "disc" or not info.get("tracks"):
         raise RuntimeError("no audio disc")
     if not shutil.which("cdparanoia"):
         raise RuntimeError("cdparanoia is not installed")
+    cfg = settings.get_all()
     toc_tracks = info["tracks"]
     disc = int(meta.get("disc") or 1)
-    album_id, _ = library.find_or_create_album(
-        meta.get("title") or "", meta.get("artist") or "", meta.get("year") or "",
-        meta.get("genre") or "", source="cd", mbid=meta.get("release_id") or "")
-    job.rec["album_id"] = album_id
-    # Re-ripping a disc replaces its earlier tracks.
-    for t in db.q("SELECT id FROM tracks WHERE album_id = ? AND disc = ?", (album_id, disc)):
-        library.delete_track(t["id"])
+    art_key = ""
     if meta.get("art_url"):
         try:
-            library.set_art(album_id, online.fetch_image(meta["art_url"]))
+            art_key = art.put(online.fetch_image(meta["art_url"]))
         except Exception:
             pass
+    aid = tray.create_album(meta.get("title") or "", meta.get("artist") or "", meta.get("year") or "",
+                            meta.get("genre") or "", source="cd", art_key=art_key)
+    job.rec["stage_id"] = aid
     names = meta.get("tracks") or []
     total = sum(t["sectors"] for t in toc_tracks)
     done = 0
@@ -194,29 +193,26 @@ def _do_rip(job, meta: dict, device_ids: list[str], eject_after: bool):
             wav, flac = work / f"{t['num']:02}.wav", work / f"{t['num']:02}.flac"
             _rip_track(t["num"], t["sectors"], wav,
                        lambda f, base=done, s=t["sectors"]: job.progress((base + f * s) / total))
-            _encode(wav, flac)
+            _encode(wav, flac, cfg["flac_level"])
             wav.unlink(missing_ok=True)
             nm = names[i] if i < len(names) else {}
-            m = library.read_file(flac)
+            m = tags.read(flac)
             m.update(title=nm.get("title") or f"Track {t['num']}", artist=nm.get("artist") or "",
                      track=i + 1, disc=disc)
-            library.add_track_file(album_id, flac, m)
+            tray.add_file(aid, flac, m, flac.name)
             done += t["sectors"]
-            db.x("UPDATE albums SET updated_at = ? WHERE id = ?", (db.now(), album_id))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    library.write_album_tags(album_id)
-    for did in device_ids:
-        if devices.mountpoint(did):
-            transfer.transfer(album_id, did)
-    if eject_after:
+    if cfg["cd_eject"]:
         try:
             eject()
         except OSError:
             pass
-    return {"album_id": album_id}
+    if device_id and devices.mountpoint(device_id):
+        tray.commit(aid, device_id)
+    return {"stage_id": aid}
 
 
-def rip(meta: dict, device_ids: list[str], eject_after=True):
-    return jobs.submit("cd", "rip", lambda j: _do_rip(j, meta, device_ids, eject_after),
-                       title=meta.get("title") or "CD", device_ids=device_ids)
+def rip(meta: dict, device_id: str | None):
+    return jobs.submit("cd", "rip", lambda j: _do_rip(j, meta, device_id),
+                       title=meta.get("title") or "CD", device_id=device_id)

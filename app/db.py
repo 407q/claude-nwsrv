@@ -1,4 +1,8 @@
-"""SQLite access. One short-lived connection per call, serialised by a lock."""
+"""SQLite access. One short-lived connection per call, serialised by a lock.
+
+`rev` counts every mutation so the UI can poll one number and refetch only
+when something changed.
+"""
 import sqlite3
 import threading
 import time
@@ -6,66 +10,90 @@ import uuid
 
 from .config import DB_PATH
 
+SCHEMA_VERSION = 2
 _lock = threading.RLock()
+rev = 0
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY,
-  fs_uuid TEXT,
-  usb_serial TEXT,
-  nickname TEXT NOT NULL DEFAULT '',
-  vendor TEXT NOT NULL DEFAULT '',
-  model TEXT NOT NULL DEFAULT '',
-  usb_id TEXT NOT NULL DEFAULT '',
+  fs_uuid TEXT, usb_serial TEXT,
+  nickname TEXT NOT NULL DEFAULT '', vendor TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '', usb_id TEXT NOT NULL DEFAULT '',
   color INTEGER NOT NULL DEFAULT 0,
   music_root TEXT NOT NULL DEFAULT 'Music',
   path_template TEXT NOT NULL DEFAULT '{albumartist}/{album}/{discprefix}{track:02} {title}',
+  playlist_dir TEXT NOT NULL DEFAULT 'Playlists',
+  playlist_sep TEXT NOT NULL DEFAULT '/',
+  organize INTEGER NOT NULL DEFAULT 1,
   automount INTEGER NOT NULL DEFAULT 1,
-  created_at REAL NOT NULL,
-  last_seen REAL
+  created_at REAL NOT NULL, last_seen REAL, scanned_at REAL,
+  usage_total INTEGER NOT NULL DEFAULT 0, usage_used INTEGER NOT NULL DEFAULT 0
 );
+-- Index of what is on each DAP. Rebuilt from the files by a scan.
 CREATE TABLE IF NOT EXISTS albums (
   id TEXT PRIMARY KEY,
-  title TEXT NOT NULL DEFAULT '',
-  albumartist TEXT NOT NULL DEFAULT '',
-  year TEXT NOT NULL DEFAULT '',
-  genre TEXT NOT NULL DEFAULT '',
-  has_art INTEGER NOT NULL DEFAULT 0,
-  art_rev INTEGER NOT NULL DEFAULT 0,
-  mbid TEXT NOT NULL DEFAULT '',
-  source TEXT NOT NULL DEFAULT 'upload',
-  created_at REAL NOT NULL,
-  updated_at REAL NOT NULL
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '', albumartist TEXT NOT NULL DEFAULT '',
+  year TEXT NOT NULL DEFAULT '', genre TEXT NOT NULL DEFAULT '',
+  art TEXT NOT NULL DEFAULT '',
+  added_at REAL NOT NULL, updated_at REAL NOT NULL,
+  UNIQUE (device_id, key)
 );
 CREATE TABLE IF NOT EXISTS tracks (
   id TEXT PRIMARY KEY,
-  album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
-  disc INTEGER NOT NULL DEFAULT 1,
-  track INTEGER NOT NULL DEFAULT 0,
-  title TEXT NOT NULL DEFAULT '',
-  artist TEXT NOT NULL DEFAULT '',
-  duration REAL NOT NULL DEFAULT 0,
-  ext TEXT NOT NULL,
-  codec TEXT NOT NULL DEFAULT '',
-  sample_rate INTEGER NOT NULL DEFAULT 0,
-  bits INTEGER NOT NULL DEFAULT 0,
-  channels INTEGER NOT NULL DEFAULT 0,
-  size INTEGER NOT NULL DEFAULT 0,
-  has_art INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS placements (
   device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
   album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
-  synced_at REAL NOT NULL,
-  PRIMARY KEY (device_id, album_id)
+  path TEXT NOT NULL,
+  disc INTEGER NOT NULL DEFAULT 1, track INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '', artist TEXT NOT NULL DEFAULT '',
+  composer TEXT NOT NULL DEFAULT '',
+  duration REAL NOT NULL DEFAULT 0, codec TEXT NOT NULL DEFAULT '',
+  sample_rate INTEGER NOT NULL DEFAULT 0, bits INTEGER NOT NULL DEFAULT 0,
+  channels INTEGER NOT NULL DEFAULT 0, bitrate INTEGER NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL DEFAULT 0, mtime REAL NOT NULL DEFAULT 0,
+  art TEXT NOT NULL DEFAULT '',
+  UNIQUE (device_id, path)
 );
-CREATE TABLE IF NOT EXISTS placed_files (
-  device_id TEXT NOT NULL,
-  album_id TEXT NOT NULL,
-  rel_path TEXT NOT NULL,
-  PRIMARY KEY (device_id, rel_path)
+CREATE TABLE IF NOT EXISTS playlists (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, path TEXT NOT NULL,
+  mtime REAL NOT NULL DEFAULT 0, updated_at REAL NOT NULL,
+  UNIQUE (device_id, path)
+);
+CREATE TABLE IF NOT EXISTS playlist_items (
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL,
+  track_id TEXT REFERENCES tracks(id) ON DELETE SET NULL,
+  raw TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (playlist_id, pos)
+);
+-- The tray: uploads and CD rips held on the server until written to a DAP.
+CREATE TABLE IF NOT EXISTS stage_albums (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '', albumartist TEXT NOT NULL DEFAULT '',
+  year TEXT NOT NULL DEFAULT '', genre TEXT NOT NULL DEFAULT '',
+  art TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'upload',
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stage_tracks (
+  id TEXT PRIMARY KEY,
+  album_id TEXT NOT NULL REFERENCES stage_albums(id) ON DELETE CASCADE,
+  ext TEXT NOT NULL,
+  disc INTEGER NOT NULL DEFAULT 1, track INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '', artist TEXT NOT NULL DEFAULT '',
+  composer TEXT NOT NULL DEFAULT '',
+  duration REAL NOT NULL DEFAULT 0, codec TEXT NOT NULL DEFAULT '',
+  sample_rate INTEGER NOT NULL DEFAULT 0, bits INTEGER NOT NULL DEFAULT 0,
+  channels INTEGER NOT NULL DEFAULT 0, bitrate INTEGER NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id, disc, track);
+CREATE INDEX IF NOT EXISTS stage_tracks_album ON stage_tracks(album_id, disc, track);
 """
 
 
@@ -79,6 +107,14 @@ def _connect():
 def init():
     with _lock, _connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
+        ver = con.execute("PRAGMA user_version").fetchone()[0]
+        if ver != SCHEMA_VERSION:
+            # Pre-release schema change: the old server-side library model is not migrated.
+            con.execute("PRAGMA foreign_keys = OFF")
+            for (name,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+                if not name.startswith("sqlite_"):
+                    con.execute(f"DROP TABLE {name}")
+            con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         con.executescript(SCHEMA)
 
 
@@ -92,15 +128,25 @@ def one(sql, args=()):
     return rows[0] if rows else None
 
 
-def x(sql, args=()):
+def x(sql, args=(), quiet=False):
+    global rev
     with _lock, _connect() as con:
-        cur = con.execute(sql, args)
-        return cur.rowcount
+        n = con.execute(sql, args).rowcount
+    if n and not quiet:
+        rev += 1
+    return n
 
 
 def many(sql, seq):
+    global rev
     with _lock, _connect() as con:
         con.executemany(sql, seq)
+    rev += 1
+
+
+def bump():
+    global rev
+    rev += 1
 
 
 def new_id():

@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .config import ONLINE, USER_AGENT
+from . import settings
 
 MB = "https://musicbrainz.org/ws/2"
 CAA = "https://coverartarchive.org"
@@ -16,15 +16,20 @@ _mb_lock = threading.Lock()
 _mb_last = 0.0
 
 
+def _online():
+    return settings.get("online")
+
+
 def _client():
-    return httpx.Client(headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+    contact = settings.get("mb_contact") or "self-hosted"
+    return httpx.Client(headers={"User-Agent": f"DapDock/0.2 ( {contact} )", "Accept": "application/json"},
                         timeout=15, follow_redirects=True)
 
 
 def _mb_get(path: str, params: dict):
     """MusicBrainz allows one request per second per client."""
     global _mb_last
-    if not ONLINE:
+    if not _online():
         return None
     with _mb_lock:
         wait = 1.1 - (time.time() - _mb_last)
@@ -84,7 +89,7 @@ def lookup_disc(discid: str, toc: str, ntracks: int) -> list[dict]:
 
 def search_art(artist: str, album: str) -> list[dict]:
     """Artwork candidates: [{thumb, full, title, artist, year, source}]."""
-    if not ONLINE or not (artist or album):
+    if not _online() or not (artist or album):
         return []
     out = []
     term = f"{artist} {album}".strip()

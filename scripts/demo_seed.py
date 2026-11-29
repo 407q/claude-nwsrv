@@ -2,9 +2,9 @@
 
     python scripts/demo_seed.py http://localhost:8080
 
-Generates short sine-wave FLAC/MP3 files and abstract cover art, uploads them,
-registers every simulated device, and places a few albums on each so that
-every visual state (synced, stale, absent) appears. Needs ffmpeg and Pillow.
+Generates short sine-wave FLAC/MP3 files and abstract cover art, uploads them
+to the tray, registers every simulated device, writes most albums to the DAPs
+(leaving two in the tray) and creates a few playlists. Needs ffmpeg and Pillow.
 """
 import json
 import random
@@ -89,7 +89,6 @@ def call(method, path, body=None):
 
 def main():
     work = Path(tempfile.mkdtemp(prefix="dapdock-demo-"))
-    ids = []
     for n, (title, artist, year, genre, colors) in enumerate(ALBUMS):
         d = work / str(n)
         d.mkdir()
@@ -106,21 +105,28 @@ def main():
                    "-metadata", f"album={title}", "-metadata", f"track={t}",
                    "-metadata", f"date={year}", "-metadata", f"genre={genre}", str(f))
             fields += [("files", f.read_bytes(), f.name), ("paths", f"{title}/{f.name}", None)]
-        ids += post_multipart(BASE + "/api/upload", fields)["albums"]
+        post_multipart(BASE + "/api/upload", fields)["albums"]
         print("uploaded", title)
 
     devs = [d for d in call("GET", "/api/state")["devices"] if not d["registered"]]
+    reg = []
     for i, d in enumerate(devs):
         dev_id = call("POST", "/api/devices", {"key": d["key"]})["id"]
         call("PATCH", f"/api/devices/{dev_id}", {"color": [0, 5, 3, 6][i % 4]})
-    time.sleep(3)  # automount
-    reg = [d for d in call("GET", "/api/state")["devices"] if d["registered"] and d["mounted"]]
-    for i, d in enumerate(reg):
-        for aid in ids[i::2][:6 - i]:
-            call("POST", f"/api/albums/{aid}/devices/{d['id']}")
-    time.sleep(4)
-    if reg:   # one edit after transfer -> "stale" on the first device
-        call("PATCH", f"/api/albums/{ids[2]}", {"genre": "Folk / Acoustic"})
+        reg.append(dev_id)
+    time.sleep(3)  # automount + first scan
+    # Write most albums to the first DAP, some to the second, leave two in the tray.
+    tray = call("GET", "/api/tray")
+    for n, a in enumerate(tray[:-2]):
+        target = reg[0] if n % 3 != 2 or len(reg) < 2 else reg[1]
+        call("POST", f"/api/tray/{a['id']}/commit", {"device": target})
+    time.sleep(6)
+    if reg:
+        albums = call("GET", f"/api/devices/{reg[0]}/albums")
+        pick = lambda *names: [a["id"] for a in albums if a["title"] in names]
+        call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "夜のドライブ", "album_ids": pick("Night Drive", "Neon Garden", "Slow Orbit")})
+        call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "静かな朝", "album_ids": pick("静かな部屋", "Glass Harbor")})
+        call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "Jazz", "album_ids": pick("Paper Moon", "Fieldwork")})
     print("done")
 
 

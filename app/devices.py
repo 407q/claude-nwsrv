@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import db
+from . import db, index, jobs, settings
 from .config import FAKE_DEVICES, MOUNT_ROOT, SCAN_INTERVAL
 
 log = logging.getLogger("dapdock.devices")
@@ -227,12 +227,18 @@ def scan():
             row = _match(v, rows)
             v["device_id"] = row["id"] if row else None
             if row:
-                db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]))
+                db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]), quiet=True)
+                if v["system_mount"]:
+                    u = _usage(v["system_mount"])
+                    if u:
+                        db.x("UPDATE devices SET usage_total = ?, usage_used = ? WHERE id = ?",
+                             (u["total"], u["used"], row["id"]), quiet=True)
                 if (row["automount"] and not v["system_mount"]
                         and v["key"] not in _user_unmounted):
                     try:
                         _mount(v, row["id"])
                         v["system_mount"] = str(v["dev"]) if v["fake"] else str(mount_dir(row["id"]))
+                        request_scan(row["id"], Path(v["system_mount"]))
                     except Exception as e:
                         log.warning("automount %s failed: %s", v["dev"], e)
                         _user_unmounted.add(v["key"])  # do not retry in a loop
@@ -270,9 +276,18 @@ def _usage(path):
         return None
 
 
+def request_scan(device_id: str, mp: Path):
+    """Re-read the DAP's contents in the background (skips unchanged files)."""
+    if any(j["kind"] == "scan" for j in jobs.active(device_id)):
+        return
+    jobs.submit(device_id, "scan", lambda j: index.scan(device_id, mp, j), device_id=device_id)
+
+
 def listing() -> list[dict]:
     """Registered devices (connected or not) followed by unregistered volumes."""
-    rows = db.q("SELECT * FROM devices ORDER BY created_at")
+    rows = db.q("""SELECT d.*, (SELECT COUNT(*) FROM albums a WHERE a.device_id = d.id) AS album_count,
+                    (SELECT COUNT(*) FROM tracks t WHERE t.device_id = d.id) AS track_count
+                    FROM devices d ORDER BY created_at""")
     with _lock:
         vols = list(_volumes.values())
     out = []
@@ -280,11 +295,14 @@ def listing() -> list[dict]:
         v = next((v for v in vols if v.get("device_id") == r["id"]), None)
         mp = v.get("system_mount") if v else None
         out.append({
-            **r, "automount": bool(r["automount"]), "registered": True,
+            **r, "automount": bool(r["automount"]), "organize": bool(r["organize"]), "registered": True,
             "connected": v is not None, "mounted": bool(mp),
             "key": v["key"] if v else None, "fstype": v["fstype"] if v else "",
             "label": v["label"] if v else "", "size": v["size"] if v else 0,
-            "usage": _usage(mp) if mp else None, "fake": bool(v and v["fake"]),
+            # Last known usage stays visible while the DAP is away.
+            "usage": (_usage(mp) if mp else None) or ({"total": r["usage_total"], "used": r["usage_used"],
+                      "free": r["usage_total"] - r["usage_used"]} if r["usage_total"] else None),
+            "fake": bool(v and v["fake"]),
         })
     for v in vols:
         if v.get("device_id"):
@@ -306,12 +324,18 @@ def register(key: str) -> str:
     count = db.one("SELECT COUNT(*) AS n FROM devices")["n"]
     dev_id = db.new_id()
     nickname = v["model"] or v["label"] or "DAP"
+    cfg = settings.get_all()
     db.x("""INSERT INTO devices (id, fs_uuid, usb_serial, nickname, vendor, model, usb_id,
-            color, created_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            color, music_root, path_template, playlist_dir, created_at, last_seen)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
          (dev_id, v["fs_uuid"], v["usb_serial"], nickname, v["vendor"], v["model"],
-          v["usb_id"], count % 8, db.now(), db.now()))
+          v["usb_id"], count % 8, cfg["default_root"], cfg["default_template"],
+          cfg["default_playlist_dir"], db.now(), db.now()))
     _user_unmounted.discard(key)
     scan()
+    mp = mountpoint(dev_id)
+    if mp:
+        request_scan(dev_id, mp)
     return dev_id
 
 
@@ -323,6 +347,9 @@ def mount(device_id: str):
         _user_unmounted.discard(v["key"])
         _mount(v, device_id)
     scan()
+    mp = mountpoint(device_id)
+    if mp:
+        request_scan(device_id, mp)
 
 
 def unmount(device_id: str):
@@ -341,7 +368,6 @@ def forget(device_id: str):
     if v and v.get("system_mount"):
         unmount(device_id)
     db.x("DELETE FROM devices WHERE id = ?", (device_id,))
-    db.x("DELETE FROM placed_files WHERE device_id = ?", (device_id,))
     scan()
 
 
