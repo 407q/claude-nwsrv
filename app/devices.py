@@ -1,0 +1,359 @@
+"""Detect USB mass-storage volumes, match them to registered DAPs, mount them.
+
+A "volume" is one mountable filesystem on a USB-attached disk. A DAP that
+exposes internal memory and a microSD slot shows up as two volumes, and each
+can be registered independently (they share maker/model/serial).
+
+Identity of a volume = (USB serial, filesystem UUID). The filesystem UUID
+alone is usually unique for FAT/exFAT (volume serial), the USB serial guards
+against collisions between cards formatted by the same firmware.
+"""
+import json
+import logging
+import os
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from . import db
+from .config import FAKE_DEVICES, MOUNT_ROOT, SCAN_INTERVAL
+
+log = logging.getLogger("dapdock.devices")
+
+# USB vendor IDs of companies that make (or whose chips are inside) DAPs.
+# Used for the maker fallback and for the "probably a DAP" hint.
+DAP_VENDORS = {
+    "054c": "Sony",
+    "2972": "FiiO",
+    "4102": "Astell&Kern",
+    "0781": "SanDisk",
+    "05ac": "Apple",
+    "0e8d": "MediaTek",
+    "2207": "Rockchip",
+    "601a": "Ingenic",
+    "1f3a": "Allwinner",
+    "32bb": "HiBy",
+    "33c3": "Shanling",
+    "2fc6": "iBasso",
+    "0a12": "Cayin",
+    "0bda": "Realtek",
+    "04e8": "Samsung",
+    "0e79": "Archos",
+    "041e": "Creative",
+    "0b70": "Onkyo",
+    "0411": "Pioneer",
+}
+DAP_HINTS = ("walkman", "dap", "player", "audio", "music", "fiio", "hiby",
+             "shanling", "ibasso", "astell", "cayin", "nw-", "zx", "mp3")
+
+_lock = threading.RLock()
+_volumes: dict[str, dict] = {}      # key -> volume (connected now)
+_user_unmounted: set[str] = set()   # keys the user explicitly unmounted
+_fake_mounted: set[str] = set()
+_listeners = []
+
+
+def _read(p: Path) -> str:
+    try:
+        return p.read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _usb_info(disk_name: str) -> dict:
+    """Walk sysfs upwards from the block device to the USB device node."""
+    try:
+        p = Path(os.path.realpath(f"/sys/block/{disk_name}"))
+    except OSError:
+        return {}
+    while p != p.parent:
+        if (p / "idVendor").exists():
+            return {
+                "vid": _read(p / "idVendor"),
+                "pid": _read(p / "idProduct"),
+                "manufacturer": _read(p / "manufacturer"),
+                "product": _read(p / "product"),
+                "serial": _read(p / "serial"),
+            }
+        p = p.parent
+    return {}
+
+
+def _mounts() -> dict[str, str]:
+    out = {}
+    for line in _read(Path("/proc/self/mounts")).splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            out[parts[0]] = parts[1].replace("\\040", " ")
+    return out
+
+
+def _lsblk() -> list[dict]:
+    try:
+        r = subprocess.run(
+            ["lsblk", "-J", "-b", "-o",
+             "NAME,PATH,TYPE,TRAN,VENDOR,MODEL,SERIAL,SIZE,FSTYPE,UUID,LABEL,RM"],
+            capture_output=True, text=True, timeout=10)
+        return json.loads(r.stdout or "{}").get("blockdevices", [])
+    except Exception as e:  # lsblk missing / no permission
+        log.warning("lsblk failed: %s", e)
+        return []
+
+
+def _clean(s):
+    return " ".join((s or "").split())
+
+
+def _real_volumes() -> list[dict]:
+    vols = []
+    mounts = _mounts()
+    for disk in _lsblk():
+        if disk.get("type") != "disk" or disk.get("tran") != "usb":
+            continue
+        usb = _usb_info(disk["name"])
+        vid = usb.get("vid", "")
+        vendor = _clean(usb.get("manufacturer")) or _clean(disk.get("vendor")) or DAP_VENDORS.get(vid, "")
+        model = _clean(usb.get("product")) or _clean(disk.get("model"))
+        serial = usb.get("serial") or _clean(disk.get("serial"))
+        # Partitions, or the bare disk when it carries a filesystem directly.
+        parts = [c for c in disk.get("children") or [] if c.get("fstype")]
+        if not parts and disk.get("fstype"):
+            parts = [disk]
+        for part in parts:
+            fs_uuid = part.get("uuid") or ""
+            vols.append({
+                "key": f"{serial}|{fs_uuid or part['path']}",
+                "dev": part["path"],
+                "disk": disk["path"],
+                "fs_uuid": fs_uuid,
+                "fstype": part.get("fstype") or "",
+                "label": part.get("label") or "",
+                "size": int(part.get("size") or 0),
+                "usb_serial": serial,
+                "usb_id": f"{vid}:{usb.get('pid', '')}" if vid else "",
+                "vendor": vendor,
+                "model": model,
+                "system_mount": mounts.get(part["path"]),
+                "likely_dap": vid in DAP_VENDORS or any(
+                    h in f"{vendor} {model} {part.get('label') or ''}".lower() for h in DAP_HINTS),
+                "fake": False,
+            })
+    return vols
+
+
+def _fake_volumes() -> list[dict]:
+    vols = []
+    for i, path in enumerate(FAKE_DEVICES):
+        p = Path(path)
+        if not p.is_dir():
+            continue
+        key = f"fake|{p}"
+        meta = {}
+        if (p / ".fake-device.json").exists():
+            try:
+                meta = json.loads((p / ".fake-device.json").read_text())
+            except ValueError:
+                pass
+        vols.append({
+            "key": key, "dev": str(p), "disk": str(p), "fs_uuid": f"FAKE-{i:04X}",
+            "fstype": "vfat", "label": meta.get("label", p.name.upper()),
+            "size": 0, "usb_serial": f"FAKE{i}", "usb_id": "054c:0000",
+            "vendor": meta.get("vendor", "Sony"), "model": meta.get("model", f"Simulated {p.name}"),
+            "system_mount": str(p) if key in _fake_mounted else None,
+            "likely_dap": True, "fake": True,
+        })
+    return vols
+
+
+def _match(vol: dict, rows: list[dict]):
+    for r in rows:
+        if r["fs_uuid"] and r["fs_uuid"] == vol["fs_uuid"] and (
+                not r["usb_serial"] or not vol["usb_serial"] or r["usb_serial"] == vol["usb_serial"]):
+            return r
+    return None
+
+
+def mount_dir(device_id: str) -> Path:
+    return MOUNT_ROOT / device_id
+
+
+def _mount(vol: dict, device_id: str):
+    if vol["fake"]:
+        _fake_mounted.add(vol["key"])
+        return
+    if vol["system_mount"]:
+        return
+    target = mount_dir(device_id)
+    target.mkdir(parents=True, exist_ok=True)
+    opts = {
+        "vfat": "utf8,shortname=mixed,flush,noatime",
+        "exfat": "iocharset=utf8,noatime",
+    }.get(vol["fstype"], "noatime")
+    r = subprocess.run(["mount", "-o", opts, vol["dev"], str(target)],
+                       capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "mount failed")
+
+
+def _unmount(vol: dict, lazy=False):
+    if vol["fake"]:
+        _fake_mounted.discard(vol["key"])
+        return
+    mp = vol.get("system_mount")
+    if not mp:
+        return
+    subprocess.run(["sync"], timeout=120)
+    args = ["umount", "-l", mp] if lazy else ["umount", mp]
+    r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "umount failed")
+    if mp.startswith(str(MOUNT_ROOT)):
+        try:
+            os.rmdir(mp)
+        except OSError:
+            pass
+
+
+def scan():
+    """Refresh the connected-volume table; automount registered devices."""
+    vols = _real_volumes() + _fake_volumes()
+    rows = db.q("SELECT * FROM devices")
+    seen = set()
+    with _lock:
+        for v in vols:
+            seen.add(v["key"])
+            row = _match(v, rows)
+            v["device_id"] = row["id"] if row else None
+            if row:
+                db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]))
+                if (row["automount"] and not v["system_mount"]
+                        and v["key"] not in _user_unmounted):
+                    try:
+                        _mount(v, row["id"])
+                        v["system_mount"] = str(v["dev"]) if v["fake"] else str(mount_dir(row["id"]))
+                    except Exception as e:
+                        log.warning("automount %s failed: %s", v["dev"], e)
+                        _user_unmounted.add(v["key"])  # do not retry in a loop
+        # Volumes yanked without unmounting: clean the stale mount.
+        for key, old in list(_volumes.items()):
+            if key not in seen:
+                _user_unmounted.discard(key)
+                if old.get("system_mount") and not old["fake"]:
+                    try:
+                        _unmount(old, lazy=True)
+                    except Exception:
+                        pass
+        _volumes.clear()
+        _volumes.update({v["key"]: v for v in vols})
+
+
+def volume_for(device_id: str):
+    with _lock:
+        for v in _volumes.values():
+            if v.get("device_id") == device_id:
+                return dict(v)
+    return None
+
+
+def mountpoint(device_id: str):
+    v = volume_for(device_id)
+    return Path(v["system_mount"]) if v and v.get("system_mount") else None
+
+
+def _usage(path):
+    try:
+        u = shutil.disk_usage(path)
+        return {"total": u.total, "used": u.used, "free": u.free}
+    except OSError:
+        return None
+
+
+def listing() -> list[dict]:
+    """Registered devices (connected or not) followed by unregistered volumes."""
+    rows = db.q("SELECT * FROM devices ORDER BY created_at")
+    with _lock:
+        vols = list(_volumes.values())
+    out = []
+    for r in rows:
+        v = next((v for v in vols if v.get("device_id") == r["id"]), None)
+        mp = v.get("system_mount") if v else None
+        out.append({
+            **r, "automount": bool(r["automount"]), "registered": True,
+            "connected": v is not None, "mounted": bool(mp),
+            "key": v["key"] if v else None, "fstype": v["fstype"] if v else "",
+            "label": v["label"] if v else "", "size": v["size"] if v else 0,
+            "usage": _usage(mp) if mp else None, "fake": bool(v and v["fake"]),
+        })
+    for v in vols:
+        if v.get("device_id"):
+            continue
+        out.append({
+            "id": None, "registered": False, "connected": True, "mounted": bool(v["system_mount"]),
+            "key": v["key"], "vendor": v["vendor"], "model": v["model"], "label": v["label"],
+            "fstype": v["fstype"], "size": v["size"], "likely_dap": v["likely_dap"],
+            "usb_id": v["usb_id"], "usage": None, "fake": v["fake"],
+        })
+    return out
+
+
+def register(key: str) -> str:
+    with _lock:
+        v = _volumes.get(key)
+    if not v:
+        raise KeyError(key)
+    count = db.one("SELECT COUNT(*) AS n FROM devices")["n"]
+    dev_id = db.new_id()
+    nickname = v["model"] or v["label"] or "DAP"
+    db.x("""INSERT INTO devices (id, fs_uuid, usb_serial, nickname, vendor, model, usb_id,
+            color, created_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+         (dev_id, v["fs_uuid"], v["usb_serial"], nickname, v["vendor"], v["model"],
+          v["usb_id"], count % 8, db.now(), db.now()))
+    _user_unmounted.discard(key)
+    scan()
+    return dev_id
+
+
+def mount(device_id: str):
+    with _lock:
+        v = next((v for v in _volumes.values() if v.get("device_id") == device_id), None)
+        if not v:
+            raise KeyError(device_id)
+        _user_unmounted.discard(v["key"])
+        _mount(v, device_id)
+    scan()
+
+
+def unmount(device_id: str):
+    with _lock:
+        v = next((v for v in _volumes.values() if v.get("device_id") == device_id), None)
+        if not v:
+            raise KeyError(device_id)
+        _user_unmounted.add(v["key"])
+        _unmount(v)
+        v["system_mount"] = None
+    scan()
+
+
+def forget(device_id: str):
+    v = volume_for(device_id)
+    if v and v.get("system_mount"):
+        unmount(device_id)
+    db.x("DELETE FROM devices WHERE id = ?", (device_id,))
+    db.x("DELETE FROM placed_files WHERE device_id = ?", (device_id,))
+    scan()
+
+
+def start_monitor():
+    MOUNT_ROOT.mkdir(parents=True, exist_ok=True)
+
+    def loop():
+        while True:
+            try:
+                scan()
+            except Exception:
+                log.exception("scan failed")
+            time.sleep(SCAN_INTERVAL)
+
+    threading.Thread(target=loop, daemon=True, name="device-monitor").start()
