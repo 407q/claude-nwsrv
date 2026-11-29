@@ -6,7 +6,10 @@ import posixpath
 import shutil
 from pathlib import Path
 
-from . import art, db, devices, index, jobs, paths, tags
+import tempfile
+
+from . import art, db, devices, index, jobs, paths, tags, transcode
+from .config import DATA_DIR
 
 CHUNK = 1 << 20
 OUR_COVERS = {"cover.jpg", "folder.jpg", "front.jpg"}
@@ -104,43 +107,144 @@ def rewrite_playlists_for(track_ids, mp: Path):
         index.write_playlist(r["playlist_id"], mp)
 
 
+def album_for_paths(album_row: dict) -> dict:
+    """The album as the path template sees it: compilations without an
+    album artist tag are filed under Various Artists."""
+    artists = [r["artist"] for r in db.q("SELECT artist FROM tracks WHERE album_id = ?", (album_row["id"],))]
+    return {**album_row, "albumartist": index.path_artist(album_row["albumartist"], artists)}
+
+
 def rewrite(album_id: str, only=None):
-    """Write tags + artwork into the album's files; move them to the
-    template path when the device organizes files; follow up playlists."""
+    """Write tags + artwork into the album's files. Files stay where they are:
+    moving them is a separate, explicit action (reorganize)."""
     a = album(album_id)
     dev = db.one("SELECT * FROM devices WHERE id = ?", (a["device_id"],))
     mp = mountpoint(dev["id"])
     trs = a["tracks"]
     dt = max((t["disc"] for t in trs), default=1)
     album_art = art.read(a["art"])
-    old_dirs, moved = set(), []
     for t in trs:
         if only is not None and t["id"] not in only:
             continue
         own = bool(t["art"]) and t["art"] != a["art"]
         data = art.read(t["art"]) if own else album_art
-        src = mp / t["path"]
         tt = sum(1 for o in trs if o["disc"] == t["disc"])
-        tags.write(src, flat_tags(a, t), data, tt, dt)
-        rel = t["path"]
-        if dev["organize"]:
-            ext = posixpath.splitext(t["path"])[1].lstrip(".").lower()
-            want = paths.render(dev, a, t, ext, dt)
-            if want.lower() != t["path"].lower() or want != t["path"]:
-                want = paths.unique(want, lambda r: r.lower() != t["path"].lower() and (mp / r).exists())
-                (mp / want).parent.mkdir(parents=True, exist_ok=True)
-                os.replace(src, mp / want)
-                old_dirs.add(src.parent)
-                rel = want
-                moved.append(t["id"])
-        st = (mp / rel).stat()
-        db.x("UPDATE tracks SET path = ?, size = ?, mtime = ?, art = ? WHERE id = ?",
-             (rel, st.st_size, st.st_mtime, t["art"] if own else a["art"], t["id"]))
+        tags.write(mp / t["path"], flat_tags(a, t), data, tt, dt)
+        st = (mp / t["path"]).stat()
+        db.x("UPDATE tracks SET size = ?, mtime = ?, art = ? WHERE id = ?",
+             (st.st_size, st.st_mtime, t["art"] if own else a["art"], t["id"]))
     write_covers(mp, a)
-    for d in old_dirs:
+    db.x("UPDATE albums SET updated_at = ? WHERE id = ?", (db.now(), album_id))
+
+
+def reorganize(job, device_id: str):
+    """Move every track on the device to where the current template says."""
+    mp = mountpoint(device_id)
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (device_id,))
+    albums = db.q("SELECT * FROM albums WHERE device_id = ?", (device_id,))
+    moved, old_dirs, n = [], set(), 0
+    total = max(1, db.one("SELECT COUNT(*) AS n FROM tracks WHERE device_id = ?", (device_id,))["n"])
+    for a in albums:
+        trs = db.q("SELECT * FROM tracks WHERE album_id = ? ORDER BY disc, track", (a["id"],))
+        pa = album_for_paths(a)
+        dt = max((t["disc"] for t in trs), default=1)
+        for t in trs:
+            n += 1
+            job.progress(n / total, f"{n}/{total}")
+            ext = posixpath.splitext(t["path"])[1].lstrip(".").lower()
+            want = paths.render(dev, pa, t, ext, dt)
+            if want == t["path"]:
+                continue
+            want = paths.unique(want, lambda r: r.lower() != t["path"].lower() and (mp / r).exists())
+            (mp / want).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(mp / t["path"], mp / want)
+            old_dirs.add((mp / t["path"]).parent)
+            db.x("UPDATE tracks SET path = ? WHERE id = ?", (want, t["id"]))
+            moved.append(t["id"])
+        if a["art"]:
+            write_covers(mp, a)
+    for d in sorted(old_dirs, key=lambda p: -len(p.parts)):
         prune(mp, d)
     rewrite_playlists_for(moved, mp)
-    db.x("UPDATE albums SET updated_at = ? WHERE id = ?", (db.now(), album_id))
+    os.sync()
+    return {"moved": len(moved)}
+
+
+def submit_reorganize(device_id: str):
+    return jobs.submit(device_id, "reorganize", lambda j: reorganize(j, device_id), device_id=device_id, title="")
+
+
+def relayout_playlists(device_id: str):
+    """Rewrite every playlist after its format settings changed: folder,
+    extension, encoding, separator, relative/absolute paths."""
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (device_id,))
+    with locked(device_id):
+        mp = mountpoint(device_id)
+        for p in db.q("SELECT * FROM playlists WHERE device_id = ?", (device_id,)):
+            want = _playlist_rel(dev, p["name"])
+            if want != p["path"]:
+                want = paths.unique(want, lambda r: r.lower() != p["path"].lower() and (mp / r).exists())
+                db.x("UPDATE playlists SET path = ? WHERE id = ?", (want, p["id"]))
+                index.write_playlist(p["id"], mp)
+                if (mp / p["path"]).exists() and p["path"].lower() != want.lower():
+                    (mp / p["path"]).unlink()
+                    prune(mp, (mp / p["path"]).parent)
+            else:
+                index.write_playlist(p["id"], mp)
+
+
+def _playlist_rel(dev: dict, name: str) -> str:
+    base = "/".join(paths.safe_segment(x) for x in (dev["playlist_dir"] or "").split("/") if x.strip())
+    fname = f"{paths.safe_segment(name)}.{dev['playlist_ext'] or 'm3u8'}"
+    return f"{base}/{fname}" if base else fname
+
+
+# ---------------------------------------------------------------- format conversion on the device
+
+def convert(job, track_ids: list[str], spec: str):
+    """Re-encode tracks on the device into another format. The track keeps
+    its identity (playlists keep pointing at it); its file gets the new extension."""
+    if not track_ids:
+        return {}
+    dev_id = db.one("SELECT device_id FROM tracks WHERE id = ?", (track_ids[0],))["device_id"]
+    mp = mountpoint(dev_id)
+    work = Path(tempfile.mkdtemp(prefix="conv-", dir=DATA_DIR))
+    changed = []
+    try:
+        for i, tid in enumerate(track_ids):
+            job.progress(i / len(track_ids), f"{i + 1}/{len(track_ids)}")
+            t = db.one("SELECT * FROM tracks WHERE id = ?", (tid,))
+            if not t or not transcode.needed(spec, t["codec"], explicit=True):
+                continue
+            a = album(t["album_id"])
+            src = mp / t["path"]
+            out = transcode.convert(src, spec, work, t["bits"] or 16)
+            dt = max(x["disc"] for x in a["tracks"])
+            tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
+            own = bool(t["art"]) and t["art"] != a["art"]
+            tags.write(out, flat_tags(a, t), art.read(t["art"] if own else a["art"]), tt, dt)
+            new_rel = posixpath.splitext(t["path"])[0] + "." + transcode.ext_for(spec, "")
+            new_rel = paths.unique(new_rel, lambda r: r.lower() != t["path"].lower() and (mp / r).exists())
+            copy_file(out, mp / new_rel)
+            out.unlink(missing_ok=True)
+            if new_rel.lower() != t["path"].lower():
+                src.unlink(missing_ok=True)
+            db.x("UPDATE tracks SET path = ? WHERE id = ?", (new_rel, tid))
+            index.index_file(dev_id, mp, new_rel)
+            db.x("UPDATE tracks SET album_id = ? WHERE id = ?", (a["id"], tid))
+            changed.append(tid)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    index.finalize_albums(dev_id, mp)
+    rewrite_playlists_for(changed, mp)
+    os.sync()
+    return {"converted": len(changed)}
+
+
+def submit_convert(track_ids: list[str], spec: str, title: str):
+    dev_id = db.one("SELECT device_id FROM tracks WHERE id = ?", (track_ids[0],))["device_id"]
+    spec = transcode.normalize(spec)
+    return jobs.submit(dev_id, "convert", lambda j: convert(j, track_ids, spec), device_id=dev_id, title=title)
 
 
 # ---------------------------------------------------------------- album / track edits
@@ -155,7 +259,8 @@ def patch_album(album_id: str, fields: dict) -> str:
         mountpoint(a["device_id"])
         new = {k: str(fields[k]).strip() for k in ALBUM_FIELDS if k in fields}
         merged = {**a, **new}
-        key = index.album_key(merged["albumartist"], merged["title"])
+        folder = posixpath.dirname(a["tracks"][0]["path"]) if a["tracks"] else ""
+        key = index.album_key(merged["albumartist"], merged["title"], folder)
         other = db.one("SELECT id FROM albums WHERE device_id = ? AND key = ? AND id != ?",
                        (a["device_id"], key, album_id))
         if other:
@@ -189,11 +294,11 @@ def patch_track(track_id: str, fields: dict) -> str:
         if "album" in fields or "albumartist" in fields:
             title = str(fields.get("album", a["title"])).strip()
             aa = str(fields.get("albumartist", a["albumartist"])).strip()
-            target = index.ensure_album(t["device_id"], title, aa, a["year"], a["genre"])
+            target = index.ensure_album(t["device_id"], title, aa, a["year"], a["genre"], posixpath.dirname(t["path"]))
             if target != a["id"]:
                 clean["album_id"] = target
         aa_now = db.one("SELECT albumartist FROM albums WHERE id = ?", (target,))["albumartist"]
-        if clean.get("artist") == aa_now:
+        if aa_now and clean.get("artist") == aa_now:
             clean["artist"] = ""   # same as album artist: inherit
         if clean:
             cols = ", ".join(f"{k} = ?" for k in clean)
@@ -304,9 +409,7 @@ def create_playlist(device_id: str, name: str, track_ids=(), album_ids=()) -> st
     with locked(device_id):
         mp = mountpoint(device_id)
         name = name.strip() or "Playlist"
-        base = "/".join(paths.safe_segment(p) for p in (dev["playlist_dir"] or "").split("/") if p.strip())
-        rel = f"{base}/{paths.safe_segment(name)}.m3u8" if base else f"{paths.safe_segment(name)}.m3u8"
-        rel = paths.unique(rel, lambda r: (mp / r).exists())
+        rel = paths.unique(_playlist_rel(dev, name), lambda r: (mp / r).exists())
         pid = db.new_id()
         db.x("INSERT INTO playlists (id, device_id, name, path, updated_at) VALUES (?,?,?,?,?)",
              (pid, device_id, name, rel, db.now()))
@@ -328,7 +431,6 @@ def add_to_playlist(pid: str, track_ids=(), album_ids=()):
 def patch_playlist(pid: str, name: str | None = None, order: list[int] | None = None):
     """Rename, and/or reorder/remove by giving the new sequence of old positions."""
     p = db.one("SELECT * FROM playlists WHERE id = ?", (pid,))
-    dev = db.one("SELECT * FROM devices WHERE id = ?", (p["device_id"],))
     with locked(p["device_id"]):
         mp = mountpoint(p["device_id"])
         if order is not None:
@@ -337,12 +439,12 @@ def patch_playlist(pid: str, name: str | None = None, order: list[int] | None = 
         if name is not None and name.strip() and name.strip() != p["name"]:
             name = name.strip()
             d = posixpath.dirname(p["path"])
-            rel = f"{d}/{paths.safe_segment(name)}.m3u8" if d else f"{paths.safe_segment(name)}.m3u8"
+            fname = f"{paths.safe_segment(name)}{posixpath.splitext(p['path'])[1] or '.m3u8'}"
+            rel = f"{d}/{fname}" if d else fname
             rel = paths.unique(rel, lambda r: r.lower() != p["path"].lower() and (mp / r).exists())
             if (mp / p["path"]).exists():
                 os.replace(mp / p["path"], mp / rel)
             db.x("UPDATE playlists SET name = ?, path = ? WHERE id = ?", (name, rel, pid))
-        del dev
         index.write_playlist(pid, mp)
 
 
@@ -356,8 +458,9 @@ def delete_playlist(pid: str):
 
 # ---------------------------------------------------------------- transfer between DAPs
 
-def _match_key(album_key: str, t: dict):
-    return (album_key, t["disc"], t["track"], t["title"].strip().casefold())
+def _match_key(albumartist: str, album_title: str, t: dict):
+    """Same album (by names, not by folder), disc, number and title = same track."""
+    return (albumartist.strip().casefold(), album_title.strip().casefold(), t["disc"], t["track"], t["title"].strip().casefold())
 
 
 def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=()):
@@ -375,12 +478,14 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
         if t not in seen:
             seen.add(t)
             order.append(t)
-    rows = [db.one("""SELECT t.*, a.key AS akey, a.title AS atitle, a.albumartist, a.year, a.genre, a.art AS aart
+    rows = [db.one("""SELECT t.*, a.title AS atitle, a.albumartist, a.year, a.genre, a.art AS aart
                       FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.id = ?""", (tid,)) for tid in order]
     rows = [r for r in rows if r]
-    have = {_match_key(r["key"], r): r["id"] for r in db.q(
-        "SELECT t.id, t.disc, t.track, t.title, a.key FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.device_id = ?", (dst,))}
-    todo = [r for r in rows if _match_key(r["akey"], r) not in have]
+    have = {_match_key(r["albumartist"], r["atitle"], r): r["id"] for r in db.q(
+        """SELECT t.id, t.disc, t.track, t.title, a.title AS atitle, a.albumartist
+           FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.device_id = ?""", (dst,))}
+    mk = lambda r: _match_key(r["albumartist"], r["atitle"], r)
+    todo = [r for r in rows if mk(r) not in have]
     total = sum(r["size"] for r in todo) or 1
     free = shutil.disk_usage(mpd).free
     if total > free:
@@ -388,7 +493,8 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
     disctotals = {}
     for r in rows:
         disctotals[r["album_id"]] = max(disctotals.get(r["album_id"], 1), r["disc"])
-    mapping = {r["id"]: have[_match_key(r["akey"], r)] for r in rows if _match_key(r["akey"], r) in have}
+    mapping = {r["id"]: have[mk(r)] for r in rows if mk(r) in have}
+    path_albums = {}
     done = 0
 
     def tick(n):
@@ -399,7 +505,9 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
     touched = set()
     for i, r in enumerate(todo):
         job.progress(done / total, f"{i + 1}/{len(todo)}")
-        a = {"title": r["atitle"], "albumartist": r["albumartist"], "year": r["year"], "genre": r["genre"]}
+        if r["album_id"] not in path_albums:
+            path_albums[r["album_id"]] = album_for_paths(db.one("SELECT * FROM albums WHERE id = ?", (r["album_id"],)))
+        a = path_albums[r["album_id"]]
         ext = posixpath.splitext(r["path"])[1].lstrip(".").lower()
         rel = paths.unique(paths.render(dev_d, a, r, ext, disctotals[r["album_id"]]), lambda x: (mpd / x).exists())
         copy_file(mps / r["path"], mpd / rel, tick)
@@ -421,9 +529,7 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
             _set_items(same["id"], items)
             index.write_playlist(same["id"], mpd)
         else:
-            base = "/".join(paths.safe_segment(x) for x in (dev_d["playlist_dir"] or "").split("/") if x.strip())
-            rel = f"{base}/{paths.safe_segment(p['name'])}.m3u8" if base else f"{paths.safe_segment(p['name'])}.m3u8"
-            rel = paths.unique(rel, lambda x: (mpd / x).exists())
+            rel = paths.unique(_playlist_rel(dev_d, p["name"]), lambda x: (mpd / x).exists())
             npid = db.new_id()
             db.x("INSERT INTO playlists (id, device_id, name, path, updated_at) VALUES (?,?,?,?,?)",
                  (npid, dst, p["name"], rel, db.now()))

@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import art, devices, jobs, online, settings, tags, tray
+from . import art, jobs, online, settings, tags, tray
 from .config import CD_DEVICE, DATA_DIR
 
 CDROMREADTOCHDR = 0x5305
@@ -163,8 +163,8 @@ def _encode(wav: Path, flac: Path, level: int):
         raise RuntimeError(r.stderr.strip()[-300:] or "ffmpeg failed")
 
 
-def _do_rip(job, meta: dict, device_id: str | None):
-    """Rip every track into the tray, then (if a mounted DAP was chosen) write it there."""
+def _do_rip(job, meta: dict):
+    """Rip every track into the tray."""
     info = status()
     if info.get("state") != "disc" or not info.get("tracks"):
         raise RuntimeError("no audio disc")
@@ -208,11 +208,21 @@ def _do_rip(job, meta: dict, device_id: str | None):
             eject()
         except OSError:
             pass
-    if device_id and devices.mountpoint(device_id):
-        tray.commit(aid, device_id)
     return {"stage_id": aid}
 
 
-def rip(meta: dict, device_id: str | None):
-    return jobs.submit("cd", "rip", lambda j: _do_rip(j, meta, device_id),
-                       title=meta.get("title") or "CD", device_id=device_id)
+def rip(meta: dict):
+    return jobs.submit("cd", "rip", lambda j: _do_rip(j, meta), title=meta.get("title") or "CD")
+
+
+CDROMCLOSETRAY = 0x5319
+
+
+def close_tray():
+    if not drive_present():
+        return
+    fd = _open()
+    try:
+        fcntl.ioctl(fd, CDROMCLOSETRAY, 0)
+    finally:
+        os.close(fd)

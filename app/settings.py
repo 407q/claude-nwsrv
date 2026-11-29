@@ -13,6 +13,7 @@ DEFAULTS = {
     "default_root": "Music",
     "default_template": "{albumartist}/{album}/{discprefix}{track:02} {title}",
     "default_playlist_dir": "Playlists",
+    "compilation_label": "various",  # various ("Various Artists") | names ("A、B、他3名")
 }
 
 

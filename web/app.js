@@ -13,19 +13,26 @@ const ICONS = {
   gear: '<path d="M10.3 3.5h3.4l.5 2.4 1.7 1 2.3-.8 1.7 3-1.8 1.6v1.9l1.8 1.6-1.7 3-2.3-.8-1.7 1-.5 2.4h-3.4l-.5-2.4-1.7-1-2.3.8-1.7-3 1.8-1.6v-1.9L4.1 9.1l1.7-3 2.3.8 1.7-1z"/><circle cx="12" cy="12" r="2.6"/>',
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   library: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  person: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
+  note: '<path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z"/><circle cx="8" cy="8" r="1.4"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.75" cy="6.5" r=".9"/><circle cx="4.75" cy="12" r=".9"/><circle cx="4.75" cy="17.5" r=".9"/>',
   listPlus: '<path d="M4 6.5h11M4 12h11M4 17.5h7"/><path d="M18 14.5v6M15 17.5h6"/>',
   tray: '<path d="M3.5 13.5l2.6-7.2A1.5 1.5 0 0 1 7.5 5.3h9a1.5 1.5 0 0 1 1.4 1L20.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/><path d="M3.5 13.5h4.5l1.5 2.5h5l1.5-2.5h4.5"/>',
+  toTray: '<path d="M12 3.5v8M8.5 8.5L12 12l3.5-3.5"/><path d="M3.5 14.5h4.5l1.5 2.5h5l1.5-2.5h4.5V19a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
-  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-9 8.5"/>',
   upload: '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9"/><path d="M5 19.5h14"/>',
   down: '<path d="M12 4.5V15M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
   send: '<path d="M4 5v14"/><path d="M8 12h12M15.5 7.5L20 12l-4.5 4.5"/>',
   trash: '<path d="M4.5 7h15M10 11v6M14 11v6"/><path d="M6.5 7l1 12.5h9l1-12.5M9.5 7V4.5h5V7"/>',
   sync: '<path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1"/><path d="M17.5 3.5v3.5H14M6.5 20.5V17H10"/>',
+  folders: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8 13.5h8M13 11l3 2.5-3 2.5"/>',
+  wave: '<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2M21 12h0"/>',
   left: '<path d="M14.5 6l-6 6 6 6"/>',
   right: '<path d="M9.5 6l6 6-6 6"/>',
   up: '<path d="M6 14.5l6-6 6 6"/>',
+  sortUp: '<path d="M12 18V6M7.5 10.5L12 6l4.5 4.5"/>',
+  sortDown: '<path d="M12 6v12M7.5 13.5L12 18l4.5-4.5"/>',
   updown: '<path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>',
   alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/>',
@@ -33,6 +40,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   auto: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
+  usb: '<path d="M12 3v14"/><circle cx="12" cy="19" r="2"/><path d="M12 13l-4-2.5V8M12 10.5l4-2V6"/><rect x="6.8" y="6" width="2.4" height="2" rx=".4"/><circle cx="16" cy="5" r="1.2"/><path d="M10.5 4.5L12 3l1.5 1.5"/>',
 };
 const ic = (n, cls = '') => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -71,15 +79,29 @@ const smallDot = (d, mr = 6) => h('span', { class: 'dot', style: { width: '6px',
 /* ================================================================ format */
 const mmss = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
   return (hh ? `${hh}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(x).padStart(2, '0')}`; };
-const gb = (b) => b >= 1e12 ? `${(b / 1e12).toFixed(2)} TB` : b >= 1e9 ? `${(b / 1e9).toFixed(b < 1e10 ? 2 : 1)} GB`
-  : b >= 1e6 ? `${(b / 1e6).toFixed(0)} MB` : `${Math.max(0, Math.ceil(b / 1e3))} KB`;
+const gbn = (b) => (b >= 1e12 ? (b / 1e12).toFixed(2) : b >= 1e11 ? (b / 1e9).toFixed(0) : b >= 1e9 ? (b / 1e9).toFixed(b < 1e10 ? 2 : 1) : (b / 1e6).toFixed(0));
+const gb = (b) => b >= 1e12 ? `${gbn(b)} TB` : b >= 1e9 ? `${gbn(b)} GB` : b >= 1e6 ? `${gbn(b)} MB` : `${Math.max(0, Math.ceil(b / 1e3))} KB`;
 const ago = (t) => { if (!t) return ''; const d = Date.now() / 1000 - t;
   if (d < 90) return 'たった今'; if (d < 3600) return `${Math.round(d / 60)}分前`;
   if (d < 86400) return `${Math.round(d / 3600)}時間前`; return `${Math.round(d / 86400)}日前`; };
-const devColor = (d) => `var(--d${(d?.color ?? 0) % 8})`;
+const devColor = (d) => (d ? `var(--d${(d.color ?? 0) % 8})` : 'var(--fg-faint)');
 const fold = (s) => (s || '').normalize('NFKC').toLowerCase();
 const artSrc = (key, kind = 'thumb') => key ? `/api/art/${key}/${kind}` : null;
 const fmtTag = (t) => [t.codec, t.bits && t.sample_rate ? `${t.bits}/${+(t.sample_rate / 1000).toFixed(1)}` : ''].filter(Boolean).join(' ');
+const num = (n) => Number(n || 0).toLocaleString('ja-JP');
+
+/* Audio format specs (see app/transcode.py) */
+const FMT_LABEL = { flac: 'FLAC', wav: 'WAV', mp3: 'MP3', aac: 'AAC', vorbis: 'Vorbis', opus: 'Opus' };
+function fmtLabel(spec) {
+  if (!spec || spec === 'keep') return 'そのまま';
+  if (spec === 'auto') return '既定';
+  const [f, q] = spec.split(':');
+  if (!q) return FMT_LABEL[f] || f;
+  if (f === 'flac') return `FLAC ${q}`;
+  if (f === 'vorbis') return `Vorbis ${q}`;
+  if (q === 'v0') return `${FMT_LABEL[f]} V0`;
+  return `${FMT_LABEL[f]} ${q}k`;
+}
 
 /* ================================================================ api */
 async function api(method, path, body) {
@@ -125,7 +147,7 @@ function popover(anchor, build, { up = false, width } = {}) {
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   const w = width || Math.max(240, r.width);
-  up = up || r.bottom > innerHeight - 280;   // near the bottom edge: open upwards
+  up = up || r.bottom > innerHeight - 300;   // near the bottom edge: open upwards
   pop.style.position = 'fixed';
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
@@ -141,22 +163,54 @@ document.addEventListener('mousedown', (e) => {
 const popRow = (lead, label, aux, onclick, extra = {}) =>
   h('button', { class: 'row', role: 'menuitem', onclick: () => { closePop(); onclick(); }, ...extra }, lead || h('span'), h('span', {}, label), aux);
 
+/* Format picker: formats as rows; the chosen row opens its quality steps (§15). */
+function formatMenu(anchor, current, onpick, { auto = null, keep = true } = {}) {
+  const cat = S.formats || {};
+  const [cf, cq] = (current || 'keep').split(':');
+  popover(anchor, (pop) => {
+    const draw = (open) => {
+      pop.replaceChildren();
+      if (auto) pop.append(popRow(current === 'auto' ? ic('check') : null, '既定', h('span', { class: 'note' }, auto), () => onpick('auto')));
+      if (keep) pop.append(popRow(current === 'keep' ? ic('check') : null, 'そのまま', h('span', { class: 'note' }, '変換しない'), () => onpick('keep')));
+      if (auto || keep) pop.append(h('div', { class: 'sep' }));
+      for (const [f, info] of Object.entries(cat)) {
+        const on = cf === f;
+        pop.append(h('button', { class: 'row', role: 'menuitem', onclick: () => {
+          if (!info.q.length) { closePop(); onpick(f); return; }
+          draw(f);
+        } }, on ? ic('check') : h('span'), h('span', {}, info.label), h('span', { class: 'note' }, info.lossless ? '可逆' : '')));
+        if (open === f && info.q.length) {
+          pop.append(h('div', { class: 'qs' }, info.q.map((q) => h('button', {
+            'aria-pressed': String(on && cq === q), onclick: () => { closePop(); onpick(`${f}:${q}`); },
+          }, f === 'flac' ? `圧縮 ${q}` : f === 'vorbis' ? q : q === 'v0' ? 'V0' : `${q}k`))));
+        }
+      }
+    };
+    draw(cf in cat ? cf : null);
+  }, { width: 260 });
+}
+
 /* ================================================================ state */
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const load = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const LIB_VIEWS = ['albums', 'artists', 'songs', 'genres', 'playlists'];
 const S = {
-  devices: [], jobs: [], cd: { state: 'none' }, rev: -1, trayCount: 0, settings: null,
-  dev: load('dev') || null, view: load('view') || 'library',
-  albums: [], playlists: [], trayList: [], pl: null, uploads: [],
-  q: '', sel: new Set(), sheet: null, album: null, cdEdit: null, sigs: {}, gridEl: null,
+  devices: [], jobs: [], cd: { state: 'none' }, rev: -1, trayCount: 0, settings: null, formats: null,
+  dev: load('dev') || null, view: load('view') || 'albums',
+  albums: [], playlists: [], tracks: [], trayList: [], pl: null, uploads: [],
+  q: '', sel: new Set(), selKind: 'album', sheet: null, album: null, cdEdit: null, sigs: {}, gridEl: null,
+  facet: { artists: null, genres: null }, sort: { key: 'artist', dir: 1 }, setup: null,
 };
-const registered = () => S.devices.filter((d) => d.registered);
-const devById = (id) => S.devices.find((d) => d.id === id);
-const cur = () => devById(S.dev);
+const connected = () => S.devices.filter((d) => d.registered && d.connected);
+const candidates = () => S.devices.filter((d) => !d.registered);
+// Unregistered volumes have no id: never let null match null.
+const devById = (id) => (id ? S.devices.find((d) => d.id === id) : undefined);
+const cur = () => { const d = devById(S.dev); return d && d.registered && d.connected ? d : null; };
 const live = () => !!cur()?.mounted;
 const cdJob = () => S.jobs.find((j) => j.lane === 'cd' && (j.state === 'running' || j.state === 'queued'));
 const devJobs = (id) => S.jobs.filter((j) => j.lane === id && (j.state === 'running' || j.state === 'queued'));
 const dotCls = (d) => !d || !d.registered ? 'dot new' : !d.connected ? 'dot off' : d.mounted ? 'dot' : 'dot ring';
+const isLib = (v = S.view) => LIB_VIEWS.includes(v) || v.startsWith('pl:');
 
 async function poll() {
   try { await syncState(); } catch {}
@@ -166,48 +220,68 @@ async function syncState() {
   const st = await fetch('/api/state').then((r) => r.json());
   const prevCd = cdJob();
   Object.assign(S, { devices: st.devices, jobs: st.jobs, cd: st.cd, trayCount: st.tray });
-  // Keep a sensible current device: last chosen → any mounted → any registered.
+  // The current DAP is always a connected one; without any, the library is closed (§10).
   if (!cur()) {
-    const pick = registered().find((d) => d.mounted) || registered()[0];
-    if (pick) setDev(pick.id, false);
+    const pick = connected().find((d) => d.mounted) || connected()[0];
+    setDev(pick ? pick.id : null, false);
+    S.rev = -1;   // the library on screen belonged to another DAP
   }
+  if (S.view.startsWith('setup:') && !candidates().some((d) => d.key === S.view.slice(6))) setView(cur() ? 'albums' : 'tray', false);
+  if (S.view === 'cd' && !S.cd.drive) setView(cur() ? 'albums' : 'tray', false);
   if (st.rev !== S.rev) { S.rev = st.rev; await refreshData(); }
+  applyAccent();
   renderAll();
   refreshSheet();
-  if (prevCd && !cdJob() && S.sheet?.type === 'cd') {
+  if (prevCd && !cdJob()) {
     const done = S.jobs.find((j) => j.id === prevCd.id);
-    if (done?.state === 'done') { closeSheet(); setView('tray'); }
+    if (done?.state === 'done' && S.view === 'cd') setView('tray');
   }
 }
 async function refreshData() {
   const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null));
   const tasks = [get('/api/tray').then((x) => (S.trayList = x || []))];
-  if (S.dev) {
-    tasks.push(get(`/api/devices/${S.dev}/albums`).then((x) => (S.albums = x || [])));
-    tasks.push(get(`/api/devices/${S.dev}/playlists`).then((x) => (S.playlists = x || [])));
-  } else { S.albums = []; S.playlists = []; }
+  const d = cur();
+  if (d) {
+    tasks.push(get(`/api/devices/${d.id}/albums`).then((x) => (S.albums = x || [])));
+    tasks.push(get(`/api/devices/${d.id}/playlists`).then((x) => (S.playlists = x || [])));
+    if (S.view === 'songs') tasks.push(get(`/api/devices/${d.id}/tracks`).then((x) => (S.tracks = x || [])));
+  } else { S.albums = []; S.playlists = []; S.tracks = []; }
   const pid = S.view.startsWith('pl:') ? S.view.slice(3) : null;
   if (pid) tasks.push(get(`/api/playlists/${pid}`).then((x) => (S.pl = x)));
   await Promise.all(tasks);
-  if (pid && !S.pl) { S.view = 'library'; store('view', 'library'); }
-  for (const id of S.sel) if (!S.albums.some((a) => a.id === id)) S.sel.delete(id);
+  if (pid && !S.pl) { S.view = 'playlists'; store('view', 'playlists'); }
+  const pool = S.selKind === 'track' ? S.tracks : S.albums;
+  for (const id of S.sel) if (!pool.some((a) => a.id === id)) S.sel.delete(id);
 }
 function renderAll() { renderSide(); renderTop(); renderMain(); renderActionBar(); }
+
+/* The accent is the current DAP's colour; with no DAP there is no colour (§2). */
+function applyAccent() {
+  const setupColor = S.view.startsWith('setup:') && S.setup ? S.setup.color : null;
+  const c = setupColor ?? cur()?.color;
+  if (c == null) delete document.documentElement.dataset.accent;
+  else document.documentElement.dataset.accent = String(c % 8);
+}
 
 function setDev(id, fetchNow = true) {
   if (S.dev === id) return;
   S.dev = id; store('dev', id || '');
   S.sel.clear();
-  if (S.view.startsWith('pl:')) { S.view = 'library'; store('view', 'library'); }
+  S.facet = { artists: null, genres: null };
+  if (S.view.startsWith('pl:')) { S.view = 'playlists'; store('view', 'playlists'); }
   cards.clear(); S.gridEl = null;
   if (fetchNow) { S.rev = -1; syncState(); }
 }
-function setView(v) {
-  S.view = v; store('view', v);
+function setView(v, sync = true) {
+  S.view = v; store('view', v.startsWith('setup:') ? 'albums' : v);
   S.sel.clear();
   if (v.startsWith('pl:')) S.pl = null;
+  if (v.startsWith('setup:')) startSetup(v.slice(6));
+  S.gridEl = null; cards.clear();
+  closeSheet();
+  applyAccent();
   renderAll();
-  S.rev = -1; syncState();
+  if (sync) { S.rev = -1; syncState(); }
 }
 
 /* ================================================================ sidebar */
@@ -217,90 +291,95 @@ function capBar(d, cls = 'cap') {
   return h('div', { class: cls, style: { color: pct > 95 ? 'var(--danger)' : devColor(d) } }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function devStatus(d) {
-  if (!d) return '';
-  if (!d.connected) return ago(d.last_seen);
-  if (!d.mounted) return '未マウント';
-  return d.usage ? gb(d.usage.free) : '';
+/* Used of total, and how many songs: the two numbers you check before adding more. */
+function usageLine(d) {
+  if (!d) return [];
+  const busy = devJobs(d.id).find((j) => j.kind === 'scan');
+  if (busy) return [h('span', { class: 'num' }, `↻ ${Math.round(busy.progress * 100)}%`)];
+  if (!d.mounted) return [h('span', {}, '未マウント')];
+  const u = d.usage;
+  // Used space only; the hairline below shows how full, the settings show the total.
+  return [h('span', { class: 'num' }, `${num(d.track_count)} 曲`),
+    u ? h('span', { class: 'sep' }, '·') : null,
+    u ? h('span', { class: 'num', title: `${gb(u.used)} / ${gb(u.total)}` }, gb(u.used)) : null];
 }
 
-/* The device switcher sits where an account menu would (§10). */
 function switcher() {
   const d = cur();
-  const busy = d && devJobs(d.id).find((j) => j.kind === 'scan');
+  const cands = candidates();
+  if (S.view.startsWith('setup:') && S.setup) {
+    // Setting up a new DAP: the switcher already shows it, in the colour being chosen.
+    return h('div', { class: 'switch-dev' },
+      h('button', { class: 'trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        onclick: (e) => popover(e.currentTarget.parentElement, deviceMenu, { width: 272 }) },
+      h('span', { class: 'dot new', style: { borderColor: `var(--d${S.setup.color})` } }),
+      h('span', { class: 'who' }, h('div', { class: 'nm' }, S.setup.nickname || 'DAP'), h('div', { class: 'meta' }, h('span', {}, '初期設定'))),
+      ic('updown', 'chev')));
+  }
+  if (!d) {
+    // No DAP: the switcher still sits here, faint, and opens to show what is plugged in.
+    return h('div', { class: 'switch-dev none' },
+      h('button', { class: 'trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        onclick: (e) => popover(e.currentTarget.parentElement, deviceMenu, { width: 272 }) },
+      h('span', { class: 'dot off' }),
+      h('span', { class: 'who' }, h('div', { class: 'nm' }, cands.length ? '新しい DAP' : 'DAP なし'),
+        h('div', { class: 'meta' }, h('span', {}, cands.length ? `${cands.length} 台が接続中` : '接続されていません'))),
+      ic('updown', 'chev')));
+  }
   const trigger = h('button', { class: 'trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: (e) => popover(e.currentTarget.parentElement, deviceMenu, { width: 272 }) },
   h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }),
   h('span', { class: 'who' },
-    h('div', { class: 'nm' }, d ? d.nickname || d.model : 'DAP'),
-    h('div', { class: 'meta' }, h('span', { class: 'num' }, busy ? `↻ ${Math.round(busy.progress * 100)}%` : devStatus(d))),
+    h('div', { class: 'nm' }, d.nickname || d.model),
+    h('div', { class: 'meta' }, usageLine(d)),
     capBar(d)),
   ic('updown', 'chev'));
-  const side = d?.connected
-    ? (d.mounted ? tipBtn('eject', '取り外す', () => unmount(d)) : tipBtn('plug', 'マウント', () => mount(d)))
-    : null;
+  // The eject position remounts when unmounted: same place, opposite action.
+  const side = d.mounted ? tipBtn('eject', '取り外す', () => unmount(d)) : tipBtn('plug', 'マウント', () => mount(d));
   return h('div', { class: 'switch-dev' }, trigger, side);
 }
 
 function deviceMenu(pop) {
-  const reg = registered();
-  const cand = S.devices.filter((d) => !d.registered).sort((a, b) => b.likely_dap - a.likely_dap);
+  const reg = connected();
+  const cand = candidates().sort((a, b) => b.likely_dap - a.likely_dap);
   pop.append(reg.map((d) => popRow(h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }),
-    d.nickname, d.id === S.dev ? ic('check') : h('span', { class: 'aux num' }, devStatus(d)),
-    () => { setDev(d.id); setView('library'); })));
+    d.nickname, d.id === S.dev ? ic('check') : h('span', { class: 'aux num' }, d.mounted && d.usage ? gb(d.usage.free) : '未マウント'),
+    () => { setDev(d.id); if (!isLib()) setView('albums'); })));
   if (cand.length) {
     if (reg.length) pop.append(h('div', { class: 'sep' }));
     pop.append(cand.map((d) => popRow(h('span', { class: 'dot new' }),
-      [d.vendor, d.model].filter(Boolean).join(' ') || d.label || 'USB', ic('plus'), () => registerDevice(d), { class: 'row new' })));
+      [d.vendor, d.model].filter(Boolean).join(' ') || d.label || 'USB', ic('right'), () => setView(`setup:${d.key}`), { class: 'row new' })));
   }
   if (cur()) pop.append(h('div', { class: 'sep' }), popRow(ic('sliders'), `${cur().nickname} の設定`, null, () => openDevice(cur().id)));
-  if (!reg.length && !cand.length) pop.append(h('div', { class: 'row', style: { color: 'var(--fg-faint)' } }, h('span', { class: 'dot off' }), 'USB 機器を接続してください'));
+  if (!reg.length && !cand.length) pop.append(h('div', { class: 'row', style: { color: 'var(--fg-faint)' } }, h('span', { class: 'dot off' }), 'USB で DAP を接続してください'));
 }
 
-function navItem(icon, label, view, count) {
-  return h('button', { class: 'item', 'aria-current': S.view === view ? 'true' : 'false', onclick: () => setView(view) },
+function navItem(icon, label, view, count, enabled = true) {
+  const on = enabled && (S.view === view || (view === 'playlists' && S.view.startsWith('pl:')));
+  return h('button', { class: 'item', 'aria-current': on ? 'true' : 'false', disabled: !enabled, onclick: () => setView(view) },
     icon, h('span', { class: 'name' }, label), h('span', { class: 'count num' }, count || ''));
-}
-
-function playlistItem(p) {
-  const el = h('button', { class: `item${p.missing ? ' missing' : ''}`, 'aria-current': S.view === `pl:${p.id}` ? 'true' : 'false',
-    title: p.missing ? `${p.missing} 件が見つかりません` : '', onclick: () => setView(`pl:${p.id}`) },
-  ic('list', 'ic-list'), h('span', { class: 'name' }, p.name), h('span', { class: 'count num' }, p.count || ''));
-  // Albums dragged from the grid land in the playlist (§6).
-  el.addEventListener('dragover', (e) => {
-    if (live() && [...e.dataTransfer.types].includes('application/x-album')) { e.preventDefault(); el.classList.add('drop'); }
-  });
-  el.addEventListener('dragleave', () => el.classList.remove('drop'));
-  el.addEventListener('drop', async (e) => {
-    el.classList.remove('drop');
-    const ids = JSON.parse(e.dataTransfer.getData('application/x-album') || '[]');
-    if (!ids.length) return;
-    e.preventDefault();
-    await api('POST', `/playlists/${p.id}/items`, { album_ids: ids });
-    toast(p.name); S.rev = -1; syncState();
-  });
-  return el;
 }
 
 function renderSide(force = false) {
   const d = cur();
-  const sig = JSON.stringify([S.devices.map((x) => [x.id, x.key, x.nickname, x.color, x.mounted, x.connected, x.usage && Math.round(x.usage.used / 1e8)]),
-    S.dev, S.view, S.albums.length, S.playlists.map((p) => [p.id, p.name, p.count, p.missing]), S.trayCount, S.uploads.length,
-    S.cd.state, S.cd.drive, S.cd.releases?.[0]?.title, S.cdEdit?.over?.title, S.jobs.map((j) => [j.id, j.state, Math.round(j.progress * 50)])]);
+  const sig = JSON.stringify([S.devices.map((x) => [x.id, x.key, x.nickname, x.color, x.mounted, x.connected, x.track_count, x.usage && Math.round(x.usage.used / 1e8)]),
+    S.dev, S.view, S.albums.length, S.playlists.length, S.trayCount, S.uploads.length, S.cd.state, S.cd.drive,
+    S.cd.releases?.[0]?.title, S.cdEdit?.over?.title, S.setup?.color, S.setup?.nickname, S.jobs.map((j) => [j.id, j.state, Math.round(j.progress * 50)])]);
   if (!force && sig === S.sigs.side) return;
   S.sigs.side = sig;
+  const artists = new Set(S.albums.map((a) => a.display_artist)).size;
+  const genres = new Set(S.albums.map((a) => a.genre).filter(Boolean)).size;
   $('side').replaceChildren(
     switcher(),
-    h('nav', { class: 'nav' }, navItem(ic('library'), 'ライブラリ', 'library', d ? S.albums.length : '')),
-    d ? h('div', { class: 'nav' },
-      h('div', { class: 'group-h' }, h('span', {}, 'プレイリスト'),
-        live() ? tipBtn('plus', '新しいプレイリスト', (e) => newPlaylist(e.currentTarget)) : null),
-      S.playlists.map(playlistItem)) : null,
+    h('nav', { class: 'nav' },
+      navItem(ic('library'), 'アルバム', 'albums', d ? S.albums.length : '', !!d),
+      navItem(ic('person'), 'アーティスト', 'artists', d ? artists : '', !!d),
+      navItem(ic('note'), '曲', 'songs', d ? d.track_count : '', !!d),
+      navItem(ic('tag'), 'ジャンル', 'genres', d ? genres : '', !!d),
+      navItem(ic('list'), 'プレイリスト', 'playlists', d ? S.playlists.length : '', !!d)),
     h('nav', { class: 'nav' },
       navItem(ic('tray'), 'トレイ', 'tray', S.trayCount + S.uploads.length),
-      S.cd.drive ? h('button', { class: `item${S.cd.state === 'disc' ? '' : ' offline'}`, onclick: openCD },
-        ic('disc', cdJob() ? 'spin' : ''), h('span', { class: 'name' }, S.cd.state === 'disc' ? (cdTitle() || 'CD') : 'CD'),
-        h('span', { class: 'count num' }, S.cd.tracks ? S.cd.tracks.length : '')) : null),
+      S.cd.drive ? navItem(ic('disc', cdJob() ? 'spin' : ''), S.cd.state === 'disc' ? (cdTitle() || 'CD') : 'CD', 'cd', S.cd.tracks ? S.cd.tracks.length : '') : null),
     h('div', { class: 'spacer' }),
     renderJobs(),
     h('div', { class: 'side-foot' }, tipBtn('gear', '設定', openSettings, 'icon-btn lg')),
@@ -316,13 +395,14 @@ function renderJobs() {
   const now = Date.now() / 1000;
   const list = S.jobs.filter((j) => j.state !== 'done' || now - (j.finished || now) < 4);
   if (!list.length) return null;
-  const label = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み' };
+  const label = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み', convert: '変換', reorganize: 'フォルダの整理' };
   return h('div', { class: 'jobs' }, list.map((j) => {
     const d = devById(j.device_id || j.lane);
     const src = devById(j.source_id);
     return h('div', { class: `job ${j.state}`, title: j.error || '' },
-      // Two dots for a transfer: from → to, in device colours.
-      h('span', { class: 't' }, src ? smallDot(src, 2) : null, d ? smallDot(d) : null, j.title || label[j.kind] || ''),
+      // A transfer shows two dots: from → to, in device colours.
+      h('span', { class: 't' }, src ? smallDot(src, 2) : null, d ? smallDot(d) : null,
+        j.kind === 'convert' || j.kind === 'reorganize' ? `${label[j.kind]} ${j.title || ''}` : (j.title || label[j.kind] || '')),
       j.state === 'error'
         ? tipBtn('x', '閉じる', () => api('DELETE', `/jobs/${j.id}`).then(syncState))
         : j.state === 'done' ? h('span', { style: { color: 'var(--ok)', display: 'flex' } }, ic('check'))
@@ -334,15 +414,17 @@ function renderJobs() {
 /* ================================================================ top bar */
 function renderTop() {
   const d = cur();
-  const sig = JSON.stringify([S.view, d?.id, d?.mounted, d?.connected, S.trayList.length]);
+  const sig = JSON.stringify([S.view, d?.id, d?.mounted, S.trayList.length]);
   if (sig === S.sigs.top) return;
   S.sigs.top = sig;
   const top = $('top');
+  const searchable = isLib() && d && S.view !== 'playlists';
   const search = top.querySelector('.search') || h('label', { class: 'search' }, ic('search'),
     h('input', { type: 'search', placeholder: '/', 'aria-label': '検索', oninput: (e) => { S.q = e.target.value; renderMain(true); } }));
-  const away = d && !d.mounted && S.view !== 'tray'
-    ? h('span', { class: 'away' }, h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }),
-      d.connected ? '未マウント · 閲覧のみ' : `未接続 · 閲覧のみ · ${ago(d.last_seen)}`)
+  search.style.visibility = searchable ? 'visible' : 'hidden';
+  const away = d && !d.mounted && isLib()
+    ? h('span', { class: 'away' }, h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), '未マウント · 閲覧のみ',
+      h('button', { class: 'btn outline', style: 'height:28px;margin-left:6px', onclick: () => mount(d) }, ic('plug'), 'マウント'))
     : null;
   const writeAll = S.view === 'tray' && S.trayList.length > 1 && live()
     ? h('button', { class: 'btn outline', onclick: async () => { for (const a of S.trayList) await api('POST', `/tray/${a.id}/commit`, { device: S.dev }); syncState(); } },
@@ -354,12 +436,145 @@ function renderTop() {
 
 /* ================================================================ main */
 function renderMain(force = false) {
-  if (S.view === 'tray') return renderTray(force);
-  if (S.view.startsWith('pl:')) return renderPlaylist(force);
+  const v = S.view;
+  if (v.startsWith('setup:')) return renderSetup(force);
+  if (v === 'tray') return renderTray(force);
+  if (v === 'cd') return renderCDPage(force);
+  if (!cur()) return renderNoDevice();
+  if (v === 'artists' || v === 'genres') return renderFacet(v, force);
+  if (v === 'songs') return renderSongs(force);
+  if (v === 'playlists') return renderPlaylists(force);
+  if (v.startsWith('pl:')) return renderPlaylist(force);
   return renderGrid();
 }
 
-/* ---------------------------------------------------------------- library grid */
+function page(cls, ...kids) {
+  S.gridEl = null;
+  $('scroll').replaceChildren(h('div', { class: cls }, ...kids));
+}
+
+/* No DAP connected: say so plainly, and offer what can still be done (§16). */
+function renderNoDevice() {
+  const cands = candidates();
+  const sig = JSON.stringify(['nodev', cands.map((c) => c.key), S.cd.drive]);
+  if (sig === S.sigs.main && $('scroll').querySelector('.state')) return;
+  S.sigs.main = sig;
+  page('state',
+    h('div', { class: 'mark' }, ic('usb')),
+    h('h2', {}, cands.length ? '新しい DAP が見つかりました' : 'DAP が接続されていません'),
+    h('p', {}, cands.length ? '使いはじめる前に、名前と保存形式を決めます。' : 'USB で DAP をつなぐと、ここにその中身が並びます。それまではトレイと CD を使えます。'),
+    cands.length ? h('div', { class: 'cands' }, cands.map((c) => h('button', { class: 'cand', onclick: () => setView(`setup:${c.key}`) },
+      h('span', { class: 'dot new' }),
+      h('span', {}, h('div', { class: 't' }, [c.vendor, c.model].filter(Boolean).join(' ') || c.label || 'USB'),
+        h('div', { class: 's num' }, [c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · '))),
+      ic('right')))) : null,
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn outline', onclick: () => setView('tray') }, ic('tray'), 'トレイ'),
+      S.cd.drive ? h('button', { class: 'btn outline', onclick: () => setView('cd') }, ic('disc'), 'CD') : null));
+}
+
+/* ---------------------------------------------------------------- setup a new DAP */
+const TOKENS = ['{albumartist}', '{album}', '{discprefix}', '{track:02}', '{title}', '{artist}', '{year}', '{genre}', '{disc}'];
+
+function startSetup(key) {
+  const c = S.devices.find((d) => d.key === key);
+  if (!c) return;
+  const st = S.settings || {};
+  S.setup = { key, nickname: c.model || c.label || 'DAP', color: registeredCount() % 8, default_format: 'keep', convert_uploads: false,
+    music_root: st.default_root || 'Music', path_template: st.default_template || '{albumartist}/{album}/{discprefix}{track:02} {title}',
+    playlist_dir: st.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/' };
+}
+const registeredCount = () => S.devices.filter((d) => d.registered).length;
+
+function renderSetup(force) {
+  const key = S.view.slice(6);
+  const c = S.devices.find((d) => d.key === key);
+  if (!S.setup || S.setup.key !== key) startSetup(key);
+  const s = S.setup;
+  if (!c || !s) return;
+  if (!force && S.sigs.main === `setup:${key}` && $('scroll').querySelector('.setup')) return;
+  S.sigs.main = `setup:${key}`;
+  const repaint = () => { applyAccent(); renderSetup(true); renderSide(true); };
+  const name = h('input', { class: 'ed h1', value: s.nickname, placeholder: 'DAP', spellcheck: 'false', 'aria-label': '名前',
+    oninput: (e) => { s.nickname = e.target.value; renderSide(true); } });
+  page('setup',
+    h('div', { class: 'settings' },
+      h('div', { class: 'grp' },
+        h('div', { class: 'dhead', vars: { '--c': `var(--d${s.color})` } },
+          h('span', { class: 'big dot', vars: { '--c': `var(--d${s.color})` } }),
+          h('div', {}, name, h('div', { class: 'sub' }, [c.vendor, c.model].filter(Boolean).join(' '),
+            h('span', { class: 'faint num' }, `  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`)))),
+        h('div', { class: 'section swatches' }, Array.from({ length: 8 }, (_, i) =>
+          h('button', { class: 'sw', vars: { '--c': `var(--d${i})` }, 'aria-pressed': String(s.color === i), 'aria-label': `色 ${i + 1}`,
+            onclick: () => { s.color = i; s.nickname = name.value; repaint(); } })))),
+      formatSection(s, (k, v) => { s[k] = v; s.nickname = name.value; repaint(); }),
+      pathSection(s, (k, v) => { s[k] = v; }, null),
+      playlistSection(s, (k, v) => { s[k] = v; s.nickname = name.value; repaint(); })),
+    h('div', { class: 'go' },
+      h('button', { class: 'btn primary', onclick: async () => {
+        const r = await api('POST', '/devices', { ...s, nickname: name.value || s.nickname });
+        S.setup = null; S.dev = null;
+        await syncState();
+        setDev(r.id); setView('albums');
+      } }, h('span', {}, 'このデバイスで始める'), ic('right'))));
+  name.focus();
+}
+
+/* Shared settings blocks: used on the setup page and in device settings. */
+function formatSection(d, set) {
+  return h('div', { class: 'grp' }, gh('保存形式'),
+    line('書き込むときの形式', d.default_format === 'keep' ? '元のファイルのまま書き込みます' : '変換は下のスイッチがオンのとき、または個別に選んだときに行います',
+      h('button', { class: `fmt${d.default_format !== 'keep' ? ' set' : ''}`, style: 'height:30px;font-size:13px;padding:0 10px', onclick: (e) => formatMenu(e.currentTarget, d.default_format, (v) => set('default_format', v)) },
+        fmtLabel(d.default_format), ic('updown'))),
+    line('アップロードしたファイルを既定でこの形式に変換', 'トレイと CD から書き込むときに適用します', switchEl(d.convert_uploads, (v) => set('convert_uploads', v))));
+}
+
+function pathSection(d, set, deviceId) {
+  const root = h('input', { class: 'root', value: d.music_root, spellcheck: 'false', 'aria-label': 'ルート' });
+  const tpl = h('input', { class: 'tpl', value: d.path_template, spellcheck: 'false', 'aria-label': 'テンプレート' });
+  const preview = h('div', { class: 'preview' });
+  let t;
+  const refresh = () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const r = await api('POST', `/devices/${deviceId || '_'}/preview`, { music_root: root.value, path_template: tpl.value });
+      preview.replaceChildren(r.paths.map((p) => h('div', {}, h('span', { class: 'root' }, '/'), p)));
+    }, 200);
+  };
+  [root, tpl].forEach((i) => {
+    i.addEventListener('input', () => { refresh(); if (!deviceId) { set('music_root', root.value); set('path_template', tpl.value); } });
+    i.addEventListener('change', () => { set('music_root', root.value); set('path_template', tpl.value); });
+    i.addEventListener('keydown', (e) => e.key === 'Enter' && i.blur());
+  });
+  refresh();
+  return h('div', { class: 'grp' }, gh('音楽ファイルの置き場所'),
+    h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'), root, h('span', { class: 'slash' }, '/'), tpl),
+    h('div', { class: 'tokens' }, TOKENS.map((tok) => h('button', { class: 'token', onclick: () => {
+      const s = tpl.selectionStart ?? tpl.value.length, e = tpl.selectionEnd ?? s;
+      tpl.value = tpl.value.slice(0, s) + tok + tpl.value.slice(e);
+      tpl.focus(); tpl.setSelectionRange(s + tok.length, s + tok.length);
+      refresh(); set('path_template', tpl.value);
+    } }, tok))),
+    preview,
+    deviceId ? h('div', { style: 'margin-top:12px' },
+      line('すべての曲を現在のフォルダ構造にそろえる', '編集してもファイルは動きません。ここで一度にそろえます',
+        h('button', { class: 'btn outline', disabled: !devById(deviceId)?.mounted, onclick: async () => { await api('POST', `/devices/${deviceId}/reorganize`); syncState(); } },
+          ic('folders'), 'そろえる'))) : null);
+}
+
+function playlistSection(d, set) {
+  const pld = h('input', { class: 'tpl', value: d.playlist_dir, spellcheck: 'false', 'aria-label': 'プレイリストのフォルダ',
+    onchange: (e) => set('playlist_dir', e.target.value), onkeydown: (e) => e.key === 'Enter' && e.target.blur() });
+  return h('div', { class: 'grp' }, gh('プレイリストの書き方'),
+    h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'), pld, h('span', { class: 'slash', style: 'padding-right:8px' }, `/*.${d.playlist_ext}`)),
+    h('div', { style: 'margin-top:8px' },
+      line('拡張子', null, seg([['m3u8', '.m3u8'], ['m3u', '.m3u']], d.playlist_ext, (v) => set('playlist_ext', v))),
+      line('文字コード', null, seg([['utf-8', 'UTF-8'], ['utf-8-sig', 'UTF-8 BOM'], ['cp932', 'Shift_JIS']], d.playlist_enc, (v) => set('playlist_enc', v))),
+      line('パス', '相対: プレイリストから見た位置 · 絶対: ルートから', seg([['relative', '相対'], ['absolute', '絶対']], d.playlist_paths, (v) => set('playlist_paths', v))),
+      line('区切り', '機種によっては \\ でないと読めません', seg([['/', '/'], ['\\', '\\']], d.playlist_sep, (v) => set('playlist_sep', v)))));
+}
+
+/* ---------------------------------------------------------------- albums grid */
 const cards = new Map();
 
 function coverEl(key, kind = 'thumb') {
@@ -367,22 +582,18 @@ function coverEl(key, kind = 'thumb') {
     : h('div', { class: 'placeholder-art' }, ic('disc'));
 }
 
-function toggleSel(id) {
+function toggleSel(id, kind = 'album') {
+  if (S.selKind !== kind) { S.sel.clear(); S.selKind = kind; }
   S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
-  renderGrid(); renderActionBar();
+  renderMain(true); renderActionBar();
 }
 
 function makeCard() {
-  const el = h('div', { class: 'card', draggable: 'true' });
-  el.addEventListener('dragstart', (e) => {
-    const ids = S.sel.has(el._id) ? [...S.sel] : [el._id];
-    e.dataTransfer.setData('application/x-album', JSON.stringify(ids));
-    e.dataTransfer.effectAllowed = 'copy';
-  });
+  const el = h('div', { class: 'card' });
   el.addEventListener('click', (e) => {
     if (e.target.closest('.pick')) return;
-    // While something is selected, clicking keeps selecting (§10).
-    if (S.sel.size || e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(el._id);
+    // While something is selected, clicking keeps selecting (§6).
+    if ((S.sel.size && S.selKind === 'album') || e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(el._id);
     else openAlbum(el._id);
   });
   return el;
@@ -390,47 +601,20 @@ function makeCard() {
 
 function updateCard(el, a) {
   el._id = a.id;
-  const sig = JSON.stringify([a.title, a.albumartist, a.art, S.sel.has(a.id)]);
+  const on = S.selKind === 'album' && S.sel.has(a.id);
+  const sig = JSON.stringify([a.title, a.display_artist, a.art, on]);
   if (el._sig === sig) return;
   el._sig = sig;
-  el.className = `card${S.sel.has(a.id) ? ' sel' : ''}`;
+  el.className = `card${on ? ' sel' : ''}`;
   el.replaceChildren(
     h('div', { class: 'cv' }, coverEl(a.art),
-      h('button', { class: 'pick', 'aria-label': '選択', 'aria-pressed': String(S.sel.has(a.id)), onclick: () => toggleSel(a.id) }, ic('check'))),
-    h('div', { class: 'meta' }, h('div', { class: 't' }, a.title || '—'), h('div', { class: 'a' }, a.albumartist || '')));
+      h('button', { class: 'pick', 'aria-label': '選択', 'aria-pressed': String(on), onclick: () => toggleSel(a.id) }, ic('check'))),
+    h('div', { class: 'meta' }, h('div', { class: 't' }, a.title || '—'), h('div', { class: 'a' }, a.display_artist || '')));
 }
 
-function renderGrid() {
-  const scroll = $('scroll');
-  const d = cur();
-  if (!d) {
-    S.gridEl = null; cards.clear();
-    if (!scroll.querySelector('.nodev')) {
-      scroll.replaceChildren(h('div', { class: 'page nodev' }, h('div', { class: 'empty', style: { cursor: 'default' } },
-        ic('plug'), h('span', {}, 'DAP を USB で接続して、左上から選んでください'))));
-    }
-    return;
-  }
-  if (!S.gridEl || !scroll.contains(S.gridEl)) {
-    S.gridEl = h('div', { class: 'grid' });
-    cards.clear();
-    scroll.replaceChildren(S.gridEl);
-  }
-  const grid = S.gridEl;
-  grid.classList.toggle('selecting', S.sel.size > 0);
-  const q = fold(S.q);
-  const list = S.albums.filter((a) => !q || fold(`${a.title} ${a.albumartist} ${a.year} ${a.genre}`).includes(q));
-  if (!S.albums.length) {
-    const scanning = devJobs(d.id).some((j) => j.kind === 'scan');
-    if (!grid.querySelector('.empty') || grid._scan !== scanning) {
-      grid._scan = scanning;
-      cards.clear();
-      grid.replaceChildren(h('button', { class: 'empty', style: { gridColumn: '1 / -1' }, onclick: () => (scanning ? null : pickFiles()) },
-        scanning ? ic('sync', 'spin') : ic('upload'), h('span', {}, scanning ? '読み込み中' : 'ファイルやフォルダをドロップ')));
-    }
-    return;
-  }
-  grid.querySelector('.empty')?.remove();
+function fillGrid(grid, list, keyed = true) {
+  grid.classList.toggle('selecting', S.sel.size > 0 && S.selKind === 'album');
+  if (!keyed) { grid.replaceChildren(list.map((a) => { const el = makeCard(); updateCard(el, a); return el; })); return; }
   const keep = new Set(list.map((a) => a.id));
   for (const [id, el] of cards) if (!keep.has(id)) { el.remove(); cards.delete(id); }
   let prev = null;
@@ -444,64 +628,101 @@ function renderGrid() {
   }
 }
 
-/* ---------------------------------------------------------------- selection action bar */
-function renderActionBar() {
-  const bar = $('actionbar');
-  const n = S.sel.size;
-  bar.classList.toggle('on', n > 0 && S.view === 'library');
-  if (!n) return;
-  const ids = [...S.sel];
-  bar.replaceChildren(
-    h('span', { class: 'n num' }, n),
-    h('button', { class: 'btn go', disabled: !live(), onclick: (e) => transferMenu(e.currentTarget, { albums: ids }) }, ic('send'), '転送'),
-    h('button', { class: 'btn', disabled: !live(), onclick: (e) => playlistMenu(e.currentTarget, { album_ids: ids }) }, ic('listPlus'), 'プレイリスト'),
-    h('span', { class: 'div' }),
-    h('button', { class: 'icon-btn', title: 'デバイスから削除', 'aria-label': 'デバイスから削除', disabled: !live(),
-      onclick: (e) => arm(e.currentTarget, async () => { await api('POST', '/albums/delete', { ids }); S.sel.clear(); syncState(); }) }, ic('trash')),
-    tipBtn('x', '選択を解除', () => { S.sel.clear(); renderGrid(); renderActionBar(); }));
+function renderGrid() {
+  const scroll = $('scroll');
+  const d = cur();
+  if (!S.gridEl || !scroll.contains(S.gridEl)) {
+    S.gridEl = h('div', { class: 'grid' });
+    cards.clear();
+    scroll.replaceChildren(S.gridEl);
+  }
+  const grid = S.gridEl;
+  const q = fold(S.q);
+  const list = S.albums.filter((a) => !q || fold(`${a.title} ${a.display_artist} ${a.year} ${a.genre}`).includes(q));
+  if (!S.albums.length) {
+    const scanning = devJobs(d.id).some((j) => j.kind === 'scan');
+    if (!grid.querySelector('.empty') || grid._scan !== scanning) {
+      grid._scan = scanning;
+      cards.clear();
+      grid.replaceChildren(h('button', { class: 'empty', style: { gridColumn: '1 / -1' }, onclick: () => (scanning ? null : pickFiles()) },
+        scanning ? ic('sync', 'spin') : ic('upload'), h('span', {}, scanning ? '読み込み中' : 'ファイルやフォルダをドロップ')));
+    }
+    return;
+  }
+  grid.querySelector('.empty')?.remove();
+  fillGrid(grid, list);
 }
 
-/* Where can this go? The other registered DAPs; only mounted ones accept (§12). */
-function transferMenu(anchor, what) {
-  popover(anchor, (pop) => {
-    const others = registered().filter((d) => d.id !== S.dev);
-    if (!others.length) { pop.append(h('div', { class: 'row', style: { color: 'var(--fg-faint)' } }, h('span'), '転送先のデバイスがありません')); return; }
-    pop.append(others.map((d) => popRow(h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), d.nickname,
-      h('span', { class: 'aux num' }, devStatus(d)),
-      async () => {
-        await api('POST', '/transfer', { from: S.dev, to: d.id, ...what });
-        toast(`→ ${d.nickname}`); S.sel.clear(); renderAll(); syncState();
-      }, { disabled: !d.mounted })));
-  }, { up: anchor.closest('.actionbar') != null, width: 260 });
+/* ---------------------------------------------------------------- artists / genres */
+function renderFacet(kind, force) {
+  const keyOf = kind === 'artists' ? (a) => a.display_artist || '—' : (a) => a.genre || '—';
+  const groups = new Map();
+  const q = fold(S.q);
+  for (const a of S.albums) {
+    const k = keyOf(a);
+    if (q && !fold(`${k} ${a.title}`).includes(q)) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(a);
+  }
+  const names = [...groups.keys()].sort((x, y) => (x === '—') - (y === '—') || x.localeCompare(y, 'ja'));
+  let sel = S.facet[kind];
+  if (!groups.has(sel)) sel = S.facet[kind] = names[0] || null;
+  const sig = JSON.stringify([kind, sel, names, S.albums.map((a) => [a.id, a.art, a.title]), S.sel.size, [...S.sel]]);
+  if (!force && sig === S.sigs.main && $('scroll').querySelector('.facet')) return;
+  S.sigs.main = sig;
+  const albums = sel ? groups.get(sel) : [];
+  const tracks = albums.reduce((s, a) => s + a.track_count, 0);
+  const grid = h('div', { class: 'grid' });
+  fillGrid(grid, albums, false);
+  page('facet',
+    h('div', { class: 'list' }, names.map((n) => h('button', { class: 'item', 'aria-current': String(n === sel),
+      onclick: () => { S.facet[kind] = n; renderFacet(kind, true); } },
+    h('span', { class: 'name' }, n === '—' ? (kind === 'genres' ? 'ジャンルなし' : '—') : n), h('span', { class: 'count num' }, groups.get(n).length)))),
+    h('div', {},
+      sel ? h('div', { class: 'fh' }, h('h3', {}, sel === '—' ? (kind === 'genres' ? 'ジャンルなし' : '—') : sel),
+        h('div', { class: 'facts' }, h('span', { class: 'num' }, `${albums.length} アルバム`), h('span', { class: 'sep' }, '·'), h('span', { class: 'num' }, `${tracks} 曲`))) : null,
+      grid));
 }
 
-function playlistMenu(anchor, what) {
-  popover(anchor, (pop) => {
-    const input = h('input', { placeholder: '新しいプレイリスト', onkeydown: async (e) => {
-      if (e.key !== 'Enter' || !input.value.trim()) return;
-      const p = await api('POST', `/devices/${S.dev}/playlists`, { name: input.value, ...what });
-      closePop(); toast(p.name); S.sel.clear(); closeSheet(); setView(`pl:${p.id}`);
-    } });
-    pop.append(S.playlists.map((p) => popRow(ic('list'), p.name, h('span', { class: 'aux num' }, p.count || ''), async () => {
-      await api('POST', `/playlists/${p.id}/items`, what);
-      toast(p.name); S.sel.clear(); S.rev = -1; syncState();
-    })), S.playlists.length ? h('div', { class: 'sep' }) : null, input);
-  }, { up: anchor.closest('.actionbar') != null, width: 260 });
+/* ---------------------------------------------------------------- songs */
+function renderSongs(force) {
+  const q = fold(S.q);
+  const { key, dir } = S.sort;
+  const val = (t) => key === 'title' ? t.title : key === 'album' ? t.album : key === 'duration' ? t.duration
+    : key === 'format' ? t.codec : (t.artist || t.albumartist);
+  let list = S.tracks.filter((t) => !q || fold(`${t.title} ${t.artist} ${t.albumartist} ${t.album} ${t.genre}`).includes(q));
+  list = list.slice().sort((a, b) => {
+    const x = val(a), y = val(b);
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ja');
+    return c * dir || a.album.localeCompare(b.album, 'ja') || a.disc - b.disc || a.track - b.track;
+  });
+  const sig = JSON.stringify([S.tracks.length, S.rev, q, key, dir, S.selKind === 'track' ? [...S.sel] : []]);
+  if (!force && sig === S.sigs.main && $('scroll').querySelector('.songs')) return;
+  S.sigs.main = sig;
+  const selecting = S.selKind === 'track' && S.sel.size > 0;
+  const head = (k, label, cls = '') => h('span', { class: cls }, h('button', { 'aria-sort': key === k ? (dir > 0 ? 'ascending' : 'descending') : null,
+    onclick: () => { S.sort = { key: k, dir: key === k ? -dir : 1 }; renderSongs(true); } }, label, key === k ? ic(dir > 0 ? 'sortUp' : 'sortDown') : null));
+  const shown = list.slice(0, 2000);
+  page(`songs${selecting ? ' selecting' : ''}`,
+    h('div', { class: 'sr head' }, h('span'), h('span'), head('title', 'タイトル'), head('artist', 'アーティスト', 's'), head('album', 'アルバム', 's'), head('format', '形式', 's'), head('duration', '時間', 'dur')),
+    shown.map((t) => {
+      const on = S.selKind === 'track' && S.sel.has(t.id);
+      return h('div', { class: `sr${on ? ' sel' : ''}`, onclick: (e) => {
+        if (e.target.closest('.t')) { openTrack(t.album_id, t.id); return; }
+        toggleSel(t.id, 'track');
+      } },
+      h('span', { class: 'ck' }, ic('check')),
+      h('div', { class: 'th' }, coverEl(t.art || t.album_art)),
+      h('div', { class: 't' }, t.title),
+      h('div', { class: 's' }, t.artist || t.albumartist),
+      h('div', { class: 's' }, t.album),
+      h('span', { class: 'tag' }, fmtTag(t)),
+      h('span', { class: 'dur num' }, mmss(t.duration)));
+    }),
+    list.length > shown.length ? h('div', { class: 'sub', style: 'padding:16px 0' }, `他 ${num(list.length - shown.length)} 曲 · 検索で絞り込めます`) : null);
 }
 
-function newPlaylist(anchor) {
-  popover(anchor, (pop) => {
-    const input = h('input', { placeholder: '名前', onkeydown: async (e) => {
-      if (e.key === 'Escape') closePop();
-      if (e.key !== 'Enter' || !input.value.trim()) return;
-      const p = await api('POST', `/devices/${S.dev}/playlists`, { name: input.value, album_ids: [...S.sel] });
-      closePop(); setView(`pl:${p.id}`);
-    } });
-    pop.append(input);
-  }, { width: 232 });
-}
-
-/* ---------------------------------------------------------------- playlist page */
+/* ---------------------------------------------------------------- playlists */
 function mosaic(keys) {
   const ks = [...new Set(keys.filter(Boolean))].slice(0, 4);
   if (ks.length < 4) {
@@ -510,15 +731,26 @@ function mosaic(keys) {
   return h('div', { class: 'mosaic' }, ks.map((k) => h('img', { src: artSrc(k), alt: '' })));
 }
 
+function renderPlaylists(force) {
+  const sig = JSON.stringify([S.playlists, live()]);
+  if (!force && sig === S.sigs.main && $('scroll').querySelector('.pgrid')) return;
+  S.sigs.main = sig;
+  const newCard = live() ? h('button', { class: 'pcard new', onclick: (e) => newPlaylist(e.currentTarget) },
+    h('div', { class: 'mosaic one' }, ic('plus')), h('div', { class: 't' }, '新しいプレイリスト'), h('div', { class: 'a' }, ' ')) : null;
+  page('pgrid', newCard, S.playlists.map((p) => h('button', { class: 'pcard', onclick: () => setView(`pl:${p.id}`) },
+    mosaic(p.arts || []), h('div', { class: 't' }, p.name),
+    h('div', { class: 'a' }, h('span', { class: 'num' }, `${p.count} 曲 · ${mmss(p.duration)}`),
+      p.missing ? h('span', { style: 'color:var(--warn)' }, ` · ! ${p.missing}`) : null))));
+}
+
 function renderPlaylist(force) {
   const p = S.pl;
   const scroll = $('scroll');
-  S.gridEl = null;
   if (!p) return;
   const sig = JSON.stringify([p, live(), S.q]);
-  if (!force && sig === S.sigs.pl && scroll.querySelector('.ptable, .pl-page')) return;
+  if (!force && sig === S.sigs.main && scroll.querySelector('.pl-page')) return;
   if (scroll.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-  S.sigs.pl = sig;
+  S.sigs.main = sig;
   const items = p.items;
   const dur = items.reduce((s, i) => s + (i.duration || 0), 0);
   const missing = items.filter((i) => !i.track_id).length;
@@ -563,7 +795,8 @@ function renderPlaylist(force) {
     return row;
   });
   const name = ed(p.name, 'プレイリスト', 'h1', async (v) => { S.pl = await api('PATCH', `/playlists/${p.id}`, { name: v }); syncState(); });
-  scroll.replaceChildren(h('div', { class: `page pl-page${ro ? ' readonly' : ''}` },
+  page(`page pl-page${ro ? ' readonly' : ''}`,
+    h('button', { class: 'back', onclick: () => setView('playlists') }, ic('left'), 'プレイリスト'),
     h('div', { class: 'phead' }, mosaic(items.map((i) => i.album_art)),
       h('div', { class: 'fields' }, name,
         h('div', { class: 'facts' }, h('span', { class: 'num' }, items.length), h('span', { class: 'sep' }, '·'), h('span', { class: 'num' }, mmss(dur)),
@@ -572,34 +805,117 @@ function renderPlaylist(force) {
       h('div', { class: 'acts' },
         h('button', { class: 'btn outline', disabled: ro || !items.length, onclick: (e) => transferMenu(e.currentTarget, { playlists: [p.id] }) }, ic('send'), '転送'),
         ro ? null : h('button', { class: 'icon-btn lg danger', title: 'プレイリストを削除', 'aria-label': 'プレイリストを削除',
-          onclick: (e) => arm(e.currentTarget, async () => { await api('DELETE', `/playlists/${p.id}`); setView('library'); }) }, ic('trash')))),
+          onclick: (e) => arm(e.currentTarget, async () => { await api('DELETE', `/playlists/${p.id}`); setView('playlists'); }) }, ic('trash')))),
     items.length ? h('div', { class: 'ptable' },
       h('div', { class: 'pr thead' }, h('span'), h('span', { class: 'pos' }, '#'), h('span'), h('span', {}, 'タイトル'),
         h('span', { class: 's artist' }, 'アーティスト'), h('span', { class: 's album' }, 'アルバム'), h('span'), h('span')),
       rows)
-      : h('div', { class: 'empty', style: { margin: '6vh 0', cursor: 'default' } }, ic('listPlus'), h('span', {}, 'ライブラリでアルバムを選んで追加'))));
+      : h('div', { class: 'empty', style: { margin: '6vh 0', cursor: 'default' } }, ic('listPlus'), h('span', {}, 'アルバムや曲を選んで「プレイリスト」から追加')));
 }
 
-/* ---------------------------------------------------------------- tray page (the upload UI) */
+/* ---------------------------------------------------------------- selection action bar */
+function renderActionBar() {
+  const bar = $('actionbar');
+  const n = S.sel.size;
+  const show = n > 0 && ['albums', 'artists', 'genres', 'songs'].includes(S.view);
+  bar.classList.toggle('on', show);
+  if (!show) return;
+  const ids = [...S.sel];
+  const tracks = S.selKind === 'track';
+  const what = tracks ? { tracks: ids } : { albums: ids };
+  const plWhat = tracks ? { track_ids: ids } : { album_ids: ids };
+  bar.replaceChildren(
+    h('span', { class: 'n num' }, n),
+    h('button', { class: 'btn go', disabled: !live(), onclick: (e) => transferMenu(e.currentTarget, what) }, ic('send'), '転送'),
+    h('button', { class: 'btn', disabled: !live(), onclick: (e) => playlistMenu(e.currentTarget, plWhat) }, ic('listPlus'), 'プレイリスト'),
+    h('button', { class: 'btn', disabled: !live(), onclick: (e) => formatMenu(e.currentTarget, '', async (spec) => {
+      if (tracks) for (const id of ids) await api('POST', `/tracks/${id}/convert`, { format: spec });
+      else for (const id of ids) await api('POST', `/albums/${id}/convert`, { format: spec });
+      S.sel.clear(); renderAll(); syncState();
+    }, { keep: false }) }, ic('wave'), '形式'),
+    h('span', { class: 'div' }),
+    h('button', { class: 'icon-btn', title: 'デバイスから削除', 'aria-label': 'デバイスから削除', disabled: !live(),
+      onclick: (e) => arm(e.currentTarget, async () => {
+        if (tracks) for (const id of ids) await api('DELETE', `/tracks/${id}`);
+        else await api('POST', '/albums/delete', { ids });
+        S.sel.clear(); syncState();
+      }) }, ic('trash')),
+    tipBtn('x', '選択を解除', () => { S.sel.clear(); renderMain(true); renderActionBar(); }));
+}
+
+/* Where can this go? The other connected DAPs; only mounted ones accept (§12). */
+function transferMenu(anchor, what) {
+  popover(anchor, (pop) => {
+    const others = connected().filter((d) => d.id !== S.dev);
+    if (!others.length) { pop.append(h('div', { class: 'row', style: { color: 'var(--fg-faint)' } }, h('span'), 'ほかの DAP が接続されていません')); return; }
+    pop.append(others.map((d) => popRow(h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), d.nickname,
+      h('span', { class: 'aux num' }, d.mounted && d.usage ? gb(d.usage.free) : '未マウント'),
+      async () => {
+        await api('POST', '/transfer', { from: S.dev, to: d.id, ...what });
+        toast(`→ ${d.nickname}`); S.sel.clear(); renderAll(); syncState();
+      }, { disabled: !d.mounted })));
+  }, { up: anchor.closest('.actionbar') != null, width: 260 });
+}
+
+function playlistMenu(anchor, what) {
+  popover(anchor, (pop) => {
+    const input = h('input', { placeholder: '新しいプレイリスト', onkeydown: async (e) => {
+      if (e.key !== 'Enter' || !input.value.trim()) return;
+      const p = await api('POST', `/devices/${S.dev}/playlists`, { name: input.value, ...what });
+      closePop(); toast(p.name); S.sel.clear(); setView(`pl:${p.id}`);
+    } });
+    pop.append(S.playlists.map((p) => popRow(ic('list'), p.name, h('span', { class: 'aux num' }, p.count || ''), async () => {
+      await api('POST', `/playlists/${p.id}/items`, what);
+      toast(p.name); S.sel.clear(); S.rev = -1; syncState();
+    })), S.playlists.length ? h('div', { class: 'sep' }) : null, input);
+  }, { up: anchor.closest('.actionbar') != null, width: 260 });
+}
+
+function newPlaylist(anchor) {
+  popover(anchor, (pop) => {
+    const input = h('input', { placeholder: '名前', onkeydown: async (e) => {
+      if (e.key === 'Escape') closePop();
+      if (e.key !== 'Enter' || !input.value.trim()) return;
+      const p = await api('POST', `/devices/${S.dev}/playlists`, { name: input.value });
+      closePop(); setView(`pl:${p.id}`);
+    } });
+    pop.append(input);
+  }, { width: 232 });
+}
+
+/* ---------------------------------------------------------------- tray (the upload UI) */
+function trayFormat(a) {
+  const d = cur();
+  const auto = d ? (d.convert_uploads ? fmtLabel(d.default_format) : 'そのまま') : '—';
+  return a.format && a.format !== 'auto' ? fmtLabel(a.format) : auto;
+}
+
+function fmtChip(a, onpick) {
+  const d = cur();
+  const explicit = a.format && a.format !== 'auto';
+  return h('button', { class: `fmt${explicit ? ' set' : ''}`, title: '形式',
+    onclick: (e) => { e.stopPropagation(); formatMenu(e.currentTarget, a.format || 'auto', onpick,
+      { auto: d ? (d.convert_uploads ? `${d.nickname}: ${fmtLabel(d.default_format)}` : `${d.nickname}: そのまま`) : 'デバイスに従う' }); } },
+  explicit ? null : h('span', { class: 'from' }, '既定'), trayFormat(a));
+}
+
 function writeBtn(a, job) {
   const d = cur();
-  return h('button', { class: 'btn primary', disabled: !live() || !!job, title: d ? `${d.nickname} に書き込む` : '',
+  return h('button', { class: 'btn primary', disabled: !live() || !!job, title: d ? `${d.nickname} に書き込む` : 'DAP が接続されていません',
     onclick: async () => { await api('POST', `/tray/${a.id}/commit`, { device: S.dev }); syncState(); } },
-  d ? h('span', { class: 'dot', style: { width: '8px', height: '8px', boxShadow: '0 0 0 1.5px var(--accent-fg)' }, vars: { '--c': devColor(d) } }) : null,
-  ic('down'), '書き込む');
+  ic('down'), d ? `${d.nickname} に書き込む` : '書き込む');
 }
 
 function renderTray(force) {
-  const scroll = $('scroll');
-  S.gridEl = null;
-  const sig = JSON.stringify([S.trayList, S.uploads, S.dev, live(), S.jobs.filter((j) => j.kind === 'write').map((j) => [j.stage_id, j.state, Math.round(j.progress * 40)])]);
-  if (!force && sig === S.sigs.tray && scroll.querySelector('.tray-page')) return;
-  S.sigs.tray = sig;
+  const sig = JSON.stringify([S.trayList, S.uploads, S.dev, live(), cur()?.default_format, cur()?.convert_uploads,
+    S.jobs.filter((j) => j.kind === 'write').map((j) => [j.stage_id, j.state, Math.round(j.progress * 40)])]);
+  if (!force && sig === S.sigs.main && $('scroll').querySelector('.tray-page')) return;
+  S.sigs.main = sig;
   const empty = !S.trayList.length && !S.uploads.length;
   const drop = h('button', { class: `drop-big${empty ? ' tall' : ''}`, onclick: (e) => pickFiles(e.shiftKey) },
     ic('upload'),
     h('div', {}, h('div', { class: 'big' }, 'ファイルやフォルダをドロップ'), h('div', {}, 'クリックで選択 · Shift+クリックでフォルダ')),
-    empty ? null : h('span', { class: 'tag' }, 'FLAC · ALAC · MP3 · AAC · WAV · DSF …'));
+    empty ? null : h('span', { class: 'tag' }, 'FLAC · ALAC · MP3 · AAC · WAV · Vorbis · Opus · DSF …'));
   const up = S.uploads.map((u) => h('div', { class: 'trow uploading' },
     h('div', { class: 'cv' }, ic('upload', 'pulse')),
     h('div', {}, h('div', { class: 't' }, u.name), h('div', { class: 'a num' }, `${u.count} · ${gb(u.bytes)}`),
@@ -610,27 +926,22 @@ function renderTray(force) {
     return h('div', { class: 'trow', role: 'button', tabindex: '0', onclick: (e) => { if (!e.target.closest('button')) openTrayAlbum(a.id); } },
       h('div', { class: 'cv' }, coverEl(a.art)),
       h('div', { style: { minWidth: 0 } },
-        h('div', { class: 't' }, a.title || '—'), h('div', { class: 'a' }, a.albumartist),
+        h('div', { class: 't' }, a.title || '—'), h('div', { class: 'a' }, a.display_artist),
         h('div', { class: 'facts' }, h('span', { class: 'num' }, a.track_count), h('span', { class: 'sep' }, '·'), h('span', { class: 'num' }, mmss(a.duration)),
-          h('span', { class: 'sep' }, '·'), h('span', { class: 'num' }, gb(a.size)), a.source === 'cd' ? h('span', { class: 'tag' }, 'CD') : null),
+          h('span', { class: 'sep' }, '·'), h('span', { class: 'num' }, gb(a.size)), a.source === 'cd' ? h('span', { class: 'tag' }, 'CD') : null,
+          h('span', { class: 'sep' }, '→'), fmtChip(a, async (v) => { await api('PATCH', `/tray/${a.id}`, { format: v }); S.rev = -1; syncState(); })),
         job ? h('div', { class: 'bar' }, h('i', { style: { width: `${job.progress * 100}%` } })) : null),
       h('button', { class: 'icon-btn danger', title: 'トレイから捨てる', 'aria-label': 'トレイから捨てる',
         onclick: (e) => arm(e.currentTarget, async () => { await api('DELETE', `/tray/${a.id}`); syncState(); }) }, ic('trash')),
       writeBtn(a, job));
   });
-  scroll.replaceChildren(h('div', { class: 'page tray-page' }, drop, h('div', { class: 'tlist' }, up, rows)));
+  page('page tray-page', drop, !cur() && S.trayList.length ? h('div', { class: 'away', style: 'margin-top:16px' }, h('span', { class: 'dot off' }), '書き込むには DAP を接続してください') : null,
+    h('div', { class: 'tlist' }, up, rows));
 }
 
 /* ================================================================ device actions */
 async function mount(d) { await api('POST', `/devices/${d.id}/mount`); syncState(); }
 async function unmount(d) { await api('POST', `/devices/${d.id}/unmount`); toast(d.nickname); syncState(); }
-async function registerDevice(d) {
-  const r = await api('POST', '/devices', { key: d.key });
-  S.dev = null;
-  await syncState();
-  setDev(r.id);
-  openDevice(r.id, true);
-}
 
 /* ================================================================ upload → tray */
 let dragDepth = 0;
@@ -683,7 +994,7 @@ function upload(files) {
   if (S.view !== 'tray') setView('tray'); else renderAll();
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/upload');
-  xhr.upload.onprogress = (e) => { if (e.lengthComputable) { u.progress = (e.loaded / e.total) * 0.95; renderTray(); } };
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) { u.progress = (e.loaded / e.total) * 0.95; renderTray(true); } };
   xhr.onload = async () => {
     S.uploads = S.uploads.filter((x) => x !== u);
     if (xhr.status !== 200) { toast(xhr.statusText || 'upload failed', true); renderAll(); return; }
@@ -715,7 +1026,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (popEl) return closePop();
     if (S.sheet) { if (S.sheet.sub) { S.sheet.sub = null; renderSheetNow(); } else closeSheet(); return; }
-    if (S.sel.size) { S.sel.clear(); renderGrid(); renderActionBar(); }
+    if (S.sel.size) { S.sel.clear(); renderMain(true); renderActionBar(); }
   }
   if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) {
     e.preventDefault(); document.querySelector('.search input')?.focus();
@@ -725,7 +1036,6 @@ document.addEventListener('keydown', (e) => {
 function refreshSheet() {
   if (!S.sheet) return;
   if (S.sheet.type === 'device') refreshDeviceLive();
-  if (S.sheet.type === 'cd') refreshCDLive();
   if (S.sheet.type === 'album' && !S.sheet.sub && !sheet.contains(document.activeElement) && !popEl) {
     const sig = JSON.stringify([S.rev, live()]);
     if (sig !== S.sigs.albumLive) { S.sigs.albumLive = sig; reloadAlbum(); }
@@ -735,11 +1045,11 @@ function renderSheetNow() {
   const t = S.sheet?.type;
   if (t === 'album') renderAlbum();
   else if (t === 'device') renderDevice();
-  else if (t === 'cd') renderCD();
   else if (t === 'settings') renderSettings();
+  else if (t === 'cdart') { closeSheet(); }
 }
 
-/* Inline editable text (§4). Saves on change; Enter commits, Esc reverts. */
+/* Inline editable text (§9). Saves on change; Enter commits, Esc reverts. */
 function ed(value, placeholder, cls, save, extra = {}) {
   const el = h('input', { class: `ed ${cls}`, value: value ?? '', placeholder, spellcheck: 'false', 'aria-label': placeholder, ...extra });
   el._orig = value ?? '';
@@ -782,6 +1092,7 @@ const SRC = {
 };
 
 async function openAlbum(id) { S.sheet = { type: 'album', src: 'device', id }; S.album = await SRC.device.get(id); renderAlbum(); }
+async function openTrack(albumId, trackId) { S.sheet = { type: 'album', src: 'device', id: albumId, sub: { track: trackId } }; S.album = await SRC.device.get(albumId); renderAlbum(); }
 async function openTrayAlbum(id) { S.sheet = { type: 'album', src: 'tray', id }; S.album = await SRC.tray.get(id); renderAlbum(); }
 async function reloadAlbum() {
   const { src, id } = S.sheet;
@@ -805,7 +1116,7 @@ function renderAlbum() {
   const src = SRC[S.sheet.src];
   const isTray = S.sheet.src === 'tray';
   if (S.sheet.sub === 'art') {
-    return renderArtSearch(a.albumartist, a.title, async (url) => {
+    return renderArtSearch(a.display_artist || a.albumartist, a.title, async (url) => {
       const fd = new FormData(); fd.append('url', url);
       S.album = await src.art(a.id, fd); S.sheet.sub = null; renderAlbum(); syncState();
     });
@@ -819,23 +1130,20 @@ function renderAlbum() {
       tipBtn('globe', 'オンラインで探す', () => { S.sheet.sub = 'art'; renderAlbum(); }),
       a.art ? tipBtn('trash', '画像を外す', async () => { S.album = await src.delArt(a.id); renderAlbum(); syncState(); }) : null));
   if (!ro) dropImage(cover, (f) => setAlbumArt(f));
-  const d = cur();
   const acts = isTray
-    ? h('div', { class: 'album-acts' }, (() => {
-      const b = writeBtn(a, null);
-      b.textContent = '';
-      b.append(d ? h('span', { class: 'dot', style: { width: '8px', height: '8px', boxShadow: '0 0 0 1.5px var(--accent-fg)' }, vars: { '--c': devColor(d) } }) : null,
-        ic('down'), d ? `${d.nickname} に書き込む` : '書き込む');
-      b.addEventListener('click', () => closeSheet());
-      return b;
-    })())
+    ? h('div', { class: 'album-acts' }, (() => { const b = writeBtn(a, null); b.addEventListener('click', () => closeSheet()); return b; })(),
+      fmtChip(a, async (v) => { S.album = await src.patch(a.id, { format: v }); renderAlbum(); syncState(); }))
     : h('div', { class: 'album-acts' },
       h('button', { class: 'btn outline', disabled: ro, onclick: (e) => transferMenu(e.currentTarget, { albums: [a.id] }) }, ic('send'), '転送'),
-      h('button', { class: 'btn outline', disabled: ro, onclick: (e) => playlistMenu(e.currentTarget, { album_ids: [a.id] }) }, ic('listPlus'), 'プレイリスト'));
+      h('button', { class: 'btn outline', disabled: ro, onclick: (e) => playlistMenu(e.currentTarget, { album_ids: [a.id] }) }, ic('listPlus'), 'プレイリスト'),
+      h('button', { class: 'btn outline', disabled: ro, onclick: (e) => formatMenu(e.currentTarget, '', async (spec) => {
+        await api('POST', `/albums/${a.id}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
+      }, { keep: false }) }, ic('wave'), '形式'));
   openSheet(h('div', { class: ro ? 'readonly' : '' },
     h('div', { class: 'head' }, cover, h('div', { class: 'fields' },
       ed(a.title, 'タイトル', 'h1', set('title')),
-      ed(a.albumartist, 'アーティスト', 'h2', set('albumartist')),
+      // Empty album artist: the computed label shows as the placeholder (§9).
+      ed(a.albumartist, a.display_artist || 'アーティスト', 'h2', set('albumartist')),
       h('div', { class: 'row-inline' },
         ed(a.year, '年', 'sm num', set('year'), { style: 'width:7ch', inputmode: 'numeric' }),
         ed(a.genre, 'ジャンル', 'sm', set('genre'), { style: 'width:16ch' })),
@@ -848,7 +1156,7 @@ function renderAlbum() {
       closeSheet(); syncState();
     }) }, ic('trash')),
   h('div', { class: 'spacer' }),
-  ro ? h('span', { class: 'away' }, h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), '閲覧のみ') : null]);
+  ro ? h('span', { class: 'away' }, h('span', { class: dotCls(cur()), vars: { '--c': devColor(cur()) } }), '閲覧のみ') : null]);
 }
 
 async function setAlbumArt(file) {
@@ -890,9 +1198,10 @@ function trackRows(a, ro) {
       ta,
       ed(no, '#', 'no num', saveT('no'), { inputmode: 'numeric' }),
       ed(t.title, 'タイトル', '', saveT('title')),
-      ed(t.artist, a.albumartist || 'アーティスト', 'sm', saveT('artist')),
+      ed(t.artist, a.albumartist || a.display_artist || 'アーティスト', 'sm', saveT('artist')),
       h('span', { class: 'dur num', title: fmtTag(t) }, mmss(t.duration)),
       h('span', { class: 'acts' },
+        isTray && t.format ? h('span', { class: 'fmt set', style: 'margin-right:4px' }, fmtLabel(t.format)) : null,
         !isTray && !ro ? tipBtn('listPlus', 'プレイリストに追加', (e) => playlistMenu(e.currentTarget, { track_ids: [t.id] })) : null,
         tipBtn('right', '詳細', () => { S.sheet.sub = { track: t.id }; renderAlbum(); }),
         ro ? null : h('button', { class: 'icon-btn danger del', 'aria-label': '曲を削除', title: '曲を削除',
@@ -928,9 +1237,9 @@ async function renderTrack() {
     const body = k === 'disc' || k === 'track' ? { [k]: +v || 0 } : { [k]: v };
     const r = await src.patchTrack(tid, body);
     S.album = r; S.sheet.id = r.id;
-    if (!r.tracks.some((x) => x.id === tid)) {
+    if (!isTray && !r.tracks.some((x) => x.id === tid)) {
       // The track moved to another album: follow it there.
-      if (!isTray) { const nt = await api('GET', `/tracks/${tid}`); S.sheet.id = nt.album_id; S.album = await SRC.device.get(nt.album_id); }
+      const nt = await api('GET', `/tracks/${tid}`); S.sheet.id = nt.album_id; S.album = await SRC.device.get(nt.album_id);
     }
     renderTrack(); syncState();
   };
@@ -944,6 +1253,13 @@ async function renderTrack() {
   const kv = (k, v) => [h('div', { class: 'k' }, k), h('div', { class: 'v' }, v)];
   const fixed = (v) => h('div', { class: 'ed', style: 'pointer-events:none' }, v);
   const fileInfo = [fmtTag(t), t.channels ? `${t.channels}ch` : '', t.bitrate ? `${Math.round(t.bitrate / 1000)} kbps` : '', t.size ? gb(t.size) : ''].filter(Boolean).join(' · ');
+  const fmtCtl = isTray
+    ? h('button', { class: `fmt${t.format ? ' set' : ''}`, style: 'margin-left:8px', onclick: (e) => formatMenu(e.currentTarget, t.format || 'auto', async (v) => {
+      S.album = await src.patchTrack(tid, { format: v === 'auto' ? '' : v }); renderTrack();
+    }, { auto: `アルバムに従う（${trayFormat(a)}）` }) }, t.format ? fmtLabel(t.format) : h('span', { class: 'from' }, 'アルバムに従う'), ic('updown'))
+    : ro ? null : h('button', { class: 'fmt', style: 'margin-left:8px', onclick: (e) => formatMenu(e.currentTarget, '', async (spec) => {
+      await api('POST', `/tracks/${tid}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
+    }, { keep: false }) }, '変える', ic('updown'));
   openSheet(h('div', { class: ro ? 'readonly' : '' },
     h('div', { class: 'td-nav' },
       tipBtn('left', 'アルバムへ戻る', () => { S.sheet.sub = null; renderAlbum(); }),
@@ -954,15 +1270,16 @@ async function renderTrack() {
       h('span', { style: 'width:40px' })),
     h('div', { class: 'head td-head' }, cover, h('div', { class: 'fields' },
       ed(t.title, 'タイトル', 'h1', save('title')),
-      ed(t.artist, t.albumartist || 'アーティスト', 'h2', save('artist')),
+      ed(t.artist, t.albumartist || a.display_artist || 'アーティスト', 'h2', save('artist')),
       h('div', { class: 'inherit-note' }, own ? '' : art ? 'アルバムの画像' : ''))),
     h('div', { class: 'kv' },
       kv('アルバム', isTray ? fixed(t.album) : ed(t.album, 'アルバム', '', save('album'))),
-      kv('アルバムアーティスト', isTray ? fixed(t.albumartist) : ed(t.albumartist, 'アルバムアーティスト', '', save('albumartist'))),
+      kv('アルバムアーティスト', isTray ? fixed(t.albumartist || a.display_artist) : ed(t.albumartist, a.display_artist || 'アルバムアーティスト', '', save('albumartist'))),
       kv('作曲者', ed(t.composer, '—', '', save('composer'))),
       kv('ディスク', ed(String(t.disc), '1', 'num', save('disc'), { inputmode: 'numeric', style: 'width:8ch' })),
       kv('トラック', ed(String(t.track), '#', 'num', save('track'), { inputmode: 'numeric', style: 'width:8ch' })),
-      h('div', { class: 'k', style: 'margin-top:20px' }, '形式'), h('div', { class: 'v mono', style: 'margin-top:20px' }, fileInfo),
+      h('div', { class: 'k', style: 'margin-top:20px' }, '形式'),
+      h('div', { class: 'v', style: 'margin-top:20px;display:flex;align-items:center;flex-wrap:wrap;gap:4px' }, h('span', { class: 'stat' }, fileInfo), fmtCtl),
       kv('ファイル', h('div', { class: 'v mono' }, isTray ? t.name : t.path)),
       !isTray && t.playlists?.length ? kv('プレイリスト', h('div', { class: 'chips' }, t.playlists.map((p) =>
         h('button', { class: 'chip', onclick: () => { closeSheet(); setView(`pl:${p.id}`); } }, ic('list'), p.name)))) : null)),
@@ -1004,7 +1321,7 @@ document.addEventListener('paste', (e) => {
 });
 
 /* ---------------------------------------------------------------- artwork search */
-function renderArtSearch(artist, album, onPick) {
+function renderArtSearch(artist, album, onPick, onBack) {
   const grid = h('div', { class: 'artgrid' });
   const qa = h('input', { type: 'search', value: artist || '', placeholder: 'アーティスト' });
   const qb = h('input', { type: 'search', value: album || '', placeholder: 'タイトル' });
@@ -1026,7 +1343,7 @@ function renderArtSearch(artist, album, onPick) {
   };
   [qa, qb].forEach((i) => i.addEventListener('keydown', (e) => e.key === 'Enter' && run()));
   openSheet(h('div', { class: 'artsearch' },
-    tipBtn('left', '戻る', () => { S.sheet.sub = null; renderSheetNow(); }),
+    tipBtn('left', '戻る', onBack || (() => { S.sheet.sub = null; renderSheetNow(); })),
     h('div', { class: 'q' }, h('label', { class: 'search' }, ic('search'), qa), h('label', { class: 'search' }, ic('search'), qb)),
     grid));
   run();
@@ -1054,58 +1371,24 @@ const line = (label, hint, ctl) => h('div', { class: 'line' }, h('div', { class:
 /* ---------------------------------------------------------------- device settings */
 function openDevice(id, focusName = false) { S.sheet = { type: 'device', id, focusName }; renderDevice(); }
 
-const TOKENS = ['{albumartist}', '{album}', '{discprefix}', '{track:02}', '{title}', '{artist}', '{year}', '{genre}', '{disc}'];
-
 function renderDevice() {
   const d = devById(S.sheet.id);
   if (!d) return closeSheet();
   const c = devColor(d);
   const patch = async (body) => { await api('PATCH', `/devices/${d.id}`, body); await syncState(); };
-  const root = h('input', { class: 'root', value: d.music_root, spellcheck: 'false', 'aria-label': 'ルート' });
-  const tpl = h('input', { class: 'tpl', value: d.path_template, spellcheck: 'false', 'aria-label': 'テンプレート' });
-  const preview = h('div', { class: 'preview' });
-  let t;
-  const refresh = () => {
-    clearTimeout(t);
-    t = setTimeout(async () => {
-      const r = await api('POST', `/devices/${d.id}/preview`, { music_root: root.value, path_template: tpl.value });
-      preview.replaceChildren(r.paths.map((p) => h('div', {}, h('span', { class: 'root' }, '/'), p)));
-    }, 200);
-  };
-  [root, tpl].forEach((i) => {
-    i.addEventListener('input', refresh);
-    i.addEventListener('change', () => patch({ music_root: root.value, path_template: tpl.value }));
-    i.addEventListener('keydown', (e) => e.key === 'Enter' && i.blur());
-  });
-  refresh();
-  const pld = h('input', { class: 'tpl', value: d.playlist_dir, spellcheck: 'false', 'aria-label': 'プレイリストのフォルダ',
-    onchange: (e) => patch({ playlist_dir: e.target.value }), onkeydown: (e) => e.key === 'Enter' && e.target.blur() });
   const name = ed(d.nickname, d.model || 'DAP', 'h1', (v) => patch({ nickname: v }));
   openSheet(h('div', { class: 'settings' },
     h('div', { class: 'grp' },
       h('div', { class: 'dhead', vars: { '--c': c } },
         h('span', { class: `big ${dotCls(d)}`, id: 'ddot', vars: { '--c': c } }),
         h('div', {}, name, h('div', { class: 'sub' }, [d.vendor, d.model].filter(Boolean).join(' '), h('span', { class: 'faint num', id: 'dsub' }, deviceSub(d))))),
-      h('div', { class: 'section', id: 'dcap', vars: { '--c': c } }, capacity(d.usage)),
+      h('div', { class: 'section', id: 'dcap', vars: { '--c': c } }, capacity(d)),
       h('div', { class: 'section swatches' }, Array.from({ length: 8 }, (_, i) =>
         h('button', { class: 'sw', vars: { '--c': `var(--d${i})` }, 'aria-pressed': String(d.color === i), 'aria-label': `色 ${i + 1}`,
           onclick: async () => { await patch({ color: i }); renderDevice(); } })))),
-    h('div', { class: 'grp' }, gh('音楽ファイルの置き場所'),
-      h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'), root, h('span', { class: 'slash' }, '/'), tpl),
-      h('div', { class: 'tokens' }, TOKENS.map((tok) => h('button', { class: 'token', onclick: () => {
-        const s = tpl.selectionStart ?? tpl.value.length, e = tpl.selectionEnd ?? s;
-        tpl.value = tpl.value.slice(0, s) + tok + tpl.value.slice(e);
-        tpl.focus(); tpl.setSelectionRange(s + tok.length, s + tok.length);
-        refresh(); patch({ path_template: tpl.value });
-      } }, tok))),
-      preview,
-      h('div', { style: 'margin-top:12px' },
-        line('編集したらテンプレートに合わせて移動', 'オフのときはタグだけを書き換えます', switchEl(d.organize, (v) => patch({ organize: v }))))),
-    h('div', { class: 'grp' }, gh('プレイリスト'),
-      h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'), pld, h('span', { class: 'slash', style: 'padding-right:8px' }, '/*.m3u8')),
-      h('div', { style: 'margin-top:8px' },
-        line('パスの区切り', '機種によっては \\ でないと読めません',
-          seg([['/', '/', 'スラッシュ'], ['\\', '\\', 'バックスラッシュ']], d.playlist_sep, (v) => patch({ playlist_sep: v }), 'mono')))),
+    formatSection(d, async (k, v) => { await patch({ [k]: v }); renderDevice(); }),
+    pathSection(d, (k, v) => patch({ [k]: v }), d.id),
+    playlistSection(d, async (k, v) => { await patch({ [k]: v }); renderDevice(); }),
     h('div', { class: 'grp' }, gh('接続'),
       line('接続したら自動でマウント', null, switchEl(d.automount, (v) => patch({ automount: v }))),
       line('中身を読み直す', h('span', { class: 'num', id: 'dscan' }, scanInfo(d)),
@@ -1119,12 +1402,13 @@ function renderDevice() {
   if (S.sheet.focusName) { name.focus(); name.select(); S.sheet.focusName = false; }
 }
 
-function scanInfo(d) { return `${d.album_count} アルバム · ${d.track_count} 曲${d.scanned_at ? ` · ${ago(d.scanned_at)}` : ''}`; }
+function scanInfo(d) { return `${num(d.album_count)} アルバム · ${num(d.track_count)} 曲${d.scanned_at ? ` · ${ago(d.scanned_at)}` : ''}`; }
 function deviceSub(d) { return d.connected ? `  ${d.fstype}${d.label ? ` · ${d.label}` : ''}` : `  ${ago(d.last_seen)}`; }
-function capacity(u) {
+function capacity(d) {
+  const u = d.usage;
   if (!u) return h('div', { class: 'capbar' });
   return [h('div', { class: 'capbar' }, h('i', { style: { width: `${(u.used / u.total) * 100}%` } })),
-    h('div', { class: 'caprow num' }, h('span', {}, gb(u.used)), h('span', {}, gb(u.free)))];
+    h('div', { class: 'caprow num' }, h('span', {}, `${gb(u.used)} · ${num(d.track_count)} 曲`), h('span', {}, `空き ${gb(u.free)}`))];
 }
 function mountButton(d) {
   if (!d.connected) return null;
@@ -1142,7 +1426,7 @@ function refreshDeviceLive() {
   if (dot) dot.className = `big ${dotCls(d)}`;
   if ($('dsub')) $('dsub').textContent = deviceSub(d);
   if ($('dscan')) $('dscan').textContent = scanInfo(d);
-  $('dcap')?.replaceChildren(capacity(d.usage));
+  $('dcap')?.replaceChildren(capacity(d));
   $('dmount')?.replaceChildren(mountButton(d));
 }
 
@@ -1156,12 +1440,14 @@ function applyTheme(t) {
 
 function renderSettings() {
   const s = S.settings;
-  const set = async (k, v) => { S.settings = await api('PATCH', '/settings', { [k]: v }); if (k === 'theme') applyTheme(v); };
+  const set = async (k, v) => { S.settings = await api('PATCH', '/settings', { [k]: v }); if (k === 'theme') applyTheme(v); if (k === 'compilation_label') { S.rev = -1; syncState(); } };
   const lvl = h('span', { class: 'num' }, s.flac_level);
   openSheet(h('div', { class: 'settings' },
     h('div', { class: 'grp' }, h('div', { class: 'ed h1', style: 'pointer-events:none' }, '設定')),
     h('div', { class: 'grp' }, gh('表示'),
-      line('テーマ', null, seg([['auto', ic('auto'), 'システムに合わせる'], ['light', ic('sun'), 'ライト'], ['dark', ic('moon'), 'ダーク']], s.theme, (v) => set('theme', v)))),
+      line('テーマ', null, seg([['auto', ic('auto'), 'システムに合わせる'], ['light', ic('sun'), 'ライト'], ['dark', ic('moon'), 'ダーク']], s.theme, (v) => set('theme', v))),
+      line('アルバムアーティストがないアルバム', '曲ごとにアーティストが違うときの表示',
+        seg([['various', 'Various Artists'], ['names', 'A、B、他N名']], s.compilation_label, (v) => set('compilation_label', v)))),
     h('div', { class: 'grp' }, gh('オンライン'),
       line('曲名とジャケットをオンラインで探す', 'MusicBrainz · Cover Art Archive · iTunes', switchEl(s.online, (v) => set('online', v))),
       h('div', { style: 'margin-top:10px' },
@@ -1172,7 +1458,7 @@ function renderSettings() {
         h('div', { class: 'range' }, h('input', { type: 'range', min: 0, max: 8, value: s.flac_level,
           oninput: (e) => (lvl.textContent = e.target.value), onchange: (e) => set('flac_level', +e.target.value) }), lvl)),
       line('取り込みが終わったら取り出す', null, switchEl(s.cd_eject, (v) => set('cd_eject', v))),
-      h('div', { class: 'stat', style: 'margin-top:4px' }, 'FLAC · 2ch · 44.1 kHz · 16 bit', s._info.cd_drive ? '' : ' · ドライブなし')),
+      h('div', { class: 'stat', style: 'margin-top:4px' }, 'FLAC · 2ch · 44.1 kHz · 16 bit → トレイ', s._info.cd_drive ? '' : ' · ドライブなし')),
     h('div', { class: 'grp' }, gh('新しく登録するデバイスの初期値'),
       h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'),
         h('input', { class: 'root', value: s.default_root, spellcheck: 'false', onchange: (e) => set('default_root', e.target.value) }),
@@ -1190,13 +1476,11 @@ function renderSettings() {
   ));
 }
 
-/* ---------------------------------------------------------------- CD */
-function openCD() { S.sheet = { type: 'cd' }; renderCD(); }
-
+/* ---------------------------------------------------------------- CD page */
 function cdState() {
   const cd = S.cd;
   if (!S.cdEdit || S.cdEdit.discid !== cd.discid) {
-    S.cdEdit = { discid: cd.discid, rel: 0, over: {}, tracks: {}, toDevice: true, looked: cd.releases != null };
+    S.cdEdit = { discid: cd.discid, rel: 0, over: {}, tracks: {}, looked: cd.releases != null };
   }
   return S.cdEdit;
 }
@@ -1216,31 +1500,57 @@ function cdMeta() {
   };
 }
 
-function renderCD() {
+/* No disc / tray open / ripping / ready: each state gets its own page (§16). */
+function renderCDPage(force) {
   const cd = S.cd;
-  if (S.sheet.sub === 'art') {
-    const m = cdMeta();
-    return renderArtSearch(m.artist, m.title, (url) => { cdState().over.art_url = url; S.sheet.sub = null; renderCD(); });
-  }
-  if (cd.state !== 'disc') {
-    openSheet(h('div', { class: 'empty', style: { margin: '20vh auto', cursor: 'default' } }, ic('disc', cd.state === 'open' ? '' : 'pulse')));
-    S.sigs.cdLive = null;
+  const job = cdJob();
+  const e = cd.state === 'disc' ? cdState() : null;
+  const looked = cd.releases != null;
+  if (e && looked && !e.looked) { e.looked = true; if (!Object.keys(e.over).length) force = true; }
+  const sig = JSON.stringify([cd.state, cd.discid, looked, e?.rel, !!job]);
+  const scroll = $('scroll');
+  if (!force && sig === S.sigs.main && scroll.querySelector('.cdpage, .state')) {
+    // Same page: only the moving parts change.
+    if (job) {
+      $('cdgo')?.replaceChildren(ripButton());
+      scroll.querySelectorAll('#cdtracks .tr').forEach((row) => {
+        const i = +row.dataset.i;
+        row.classList.toggle('cur', job.track === i);
+        row.classList.toggle('done', job.track > i);
+      });
+    }
     return;
   }
-  const e = cdState();
+  if (scroll.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && !force) return;
+  S.sigs.main = sig;
+  if (cd.state !== 'disc') {
+    const open = cd.state === 'open';
+    page('state',
+      h('div', { class: 'mark' }, ic('disc')),
+      h('h2', {}, cd.state === 'unreadable' ? 'このディスクは読めません' : open ? 'トレイが開いています' : 'ディスクが入っていません'),
+      h('p', {}, cd.state === 'unreadable' ? '音楽 CD かどうか確かめてください。' : '音楽 CD を入れると、曲名とジャケットを探してここに並べます。取り込んだものはトレイに入ります。'),
+      h('div', { class: 'acts' },
+        open ? h('button', { class: 'btn outline', onclick: () => api('POST', '/cd/close').then(syncState) }, ic('up'), '閉じる')
+          : h('button', { class: 'btn outline', onclick: () => api('POST', '/cd/eject').then(syncState) }, ic('eject'), '開ける')));
+    return;
+  }
   const m = cdMeta();
   const rels = cd.releases;
   const set = (k) => async (v) => { e.over[k] = v; renderSide(true); };
   const cover = h('div', { class: 'cover' },
     m.art_preview ? h('img', { src: m.art_preview, alt: '' }) : h('div', { class: 'placeholder-art' }, ic('disc', rels == null ? 'spin' : '')),
-    h('div', { class: 'ov' }, tipBtn('globe', 'オンラインで探す', () => { S.sheet.sub = 'art'; renderCD(); })));
+    h('div', { class: 'ov' }, tipBtn('globe', 'オンラインで探す', () => {
+      S.sheet = { type: 'cdart' };
+      renderArtSearch(m.artist, m.title, (url) => { e.over.art_url = url; closeSheet(); renderCDPage(true); }, closeSheet);
+    })));
   const relNav = rels && rels.length > 1 ? h('div', { class: 'rel' },
-    tipBtn('left', '前の候補', () => { e.rel = (e.rel + rels.length - 1) % rels.length; e.over = {}; e.tracks = {}; renderCD(); }),
+    tipBtn('left', '前の候補', () => { e.rel = (e.rel + rels.length - 1) % rels.length; e.over = {}; e.tracks = {}; renderCDPage(true); }),
     h('span', { class: 'num' }, `${e.rel + 1}/${rels.length}`),
-    tipBtn('right', '次の候補', () => { e.rel = (e.rel + 1) % rels.length; e.over = {}; e.tracks = {}; renderCD(); }),
+    tipBtn('right', '次の候補', () => { e.rel = (e.rel + 1) % rels.length; e.over = {}; e.tracks = {}; renderCDPage(true); }),
     h('span', { class: 'tag', style: { marginLeft: '6px' } }, [rels[e.rel].country, rels[e.rel].discs > 1 ? `${rels[e.rel].disc}/${rels[e.rel].discs}` : ''].filter(Boolean).join(' ') || '—')) : null;
-  const head = h('div', { class: 'head' }, cover, h('div', { class: 'fields' },
+  const head = h('div', { class: 'phead head', inert: job ? true : null }, cover, h('div', { class: 'fields' },
     relNav,
+    rels == null ? h('div', { class: 'away' }, ic('sync', 'spin'), '曲名を探しています') : null,
     ed(m.title, 'タイトル', 'h1', set('title')),
     ed(m.artist, 'アーティスト', 'h2', async (v) => { e.over.artist = v; document.querySelectorAll('#cdtracks .ed.sm').forEach((i) => (i.placeholder = v || 'アーティスト')); }),
     h('div', { class: 'row-inline' },
@@ -1248,32 +1558,16 @@ function renderCD() {
       ed(m.genre, 'ジャンル', 'sm', set('genre'), { style: 'width:16ch' })),
     h('div', { class: 'facts' }, h('span', { class: 'num' }, `${m.tracks.length}`), h('span', { class: 'sep' }, '·'),
       h('span', { class: 'num' }, mmss(m.tracks.reduce((s, t) => s + t.duration, 0))), h('span', { class: 'tag' }, 'FLAC 16/44.1'))));
-  const tracks = h('div', { class: 'tracks', id: 'cdtracks' }, m.tracks.map((t, i) => h('div', { class: 'tr', 'data-i': i },
+  const tracks = h('div', { class: 'tracks', id: 'cdtracks', inert: job ? true : null }, m.tracks.map((t, i) => h('div', { class: `tr${job && job.track === i ? ' cur' : ''}${job && job.track > i ? ' done' : ''}`, 'data-i': i },
     h('span'),
     h('span', { class: 'no num', style: { padding: '2px 4px' } }, String(i + 1).padStart(2, '0')),
     ed(t.title, `Track ${i + 1}`, '', async (v) => { (e.tracks[i] ||= {}).title = v; }),
     ed(t.artist, m.artist || 'アーティスト', 'sm', async (v) => { (e.tracks[i] ||= {}).artist = v; }),
     h('span', { class: 'dur num' }, mmss(t.duration)), h('span'))));
-  openSheet([head, h('div', { class: 'chips', id: 'cdchips' }, cdChip()), tracks], [
-    tipBtn('eject', '取り出す', () => api('POST', '/cd/eject').then(syncState)),
-    h('div', { style: { flex: 1 }, id: 'cdgo' }, ripButton()),
-  ]);
-  S.sigs.cdLive = null;
-  refreshCDLive();
-}
-
-/* Destinations: the tray always; the current DAP too, unless switched off (§11). */
-function cdChip() {
-  const e = cdState(); const d = cur();
-  const out = [h('span', { class: 'chip on', vars: { '--c': 'var(--fg-muted)' }, style: 'pointer-events:none' }, ic('tray'), h('span', {}, 'トレイ'))];
-  if (d) {
-    const on = e.toDevice && d.mounted;
-    out.push(h('span', { class: 'faint', style: 'align-self:center' }, ic('right')),
-      h('button', { class: `chip${on ? ' on' : ''}${d.mounted ? '' : ' unavail'}`, vars: { '--c': devColor(d) },
-        onclick: () => { e.toDevice = !e.toDevice; $('cdchips').replaceChildren(cdChip()); } },
-      h('span', { class: on ? 'dot' : 'dot ring' }), h('span', {}, d.nickname)));
-  }
-  return out;
+  page('page cdpage', head, tracks,
+    h('div', { class: 'bottom' },
+      tipBtn('eject', '取り出す', () => api('POST', '/cd/eject').then(syncState), 'icon-btn lg', { disabled: !!job }),
+      h('div', { style: { flex: 1 }, id: 'cdgo' }, ripButton())));
 }
 
 function ripButton() {
@@ -1284,47 +1578,23 @@ function ripButton() {
       ic('disc', 'spin'), h('span', { class: 'num' }, job.detail || ''), h('span', { class: 'aux num' }, `${Math.round(job.progress * 100)}%`));
   }
   return h('button', { class: 'btn primary block', disabled: !m, onclick: rip },
-    ic('down'), h('span', {}, '取り込む'), m ? h('span', { class: 'aux num' }, mmss(m.tracks.reduce((s, t) => s + t.duration, 0))) : null);
+    ic('toTray'), h('span', {}, 'トレイに送る'), m ? h('span', { class: 'aux num' }, mmss(m.tracks.reduce((s, t) => s + t.duration, 0))) : null);
 }
 
 async function rip() {
   document.activeElement?.blur?.();
   await new Promise((r) => setTimeout(r, 30));
-  const e = cdState();
   const meta = cdMeta();
-  await api('POST', '/cd/rip', { meta: { ...meta, tracks: meta.tracks.map(({ title, artist }) => ({ title, artist })) },
-    device: e.toDevice && live() ? S.dev : null });
+  await api('POST', '/cd/rip', { meta: { ...meta, tracks: meta.tracks.map(({ title, artist }) => ({ title, artist })) } });
   syncState();
-}
-
-function refreshCDLive() {
-  if (S.sheet?.type !== 'cd' || S.sheet.sub) return;
-  const cd = S.cd;
-  const job = cdJob();
-  const e = S.cdEdit;
-  const looked = cd.releases != null;
-  if (cd.state === 'disc' && (!e || e.discid !== cd.discid || (looked && !e.looked))) {
-    if (e && e.discid === cd.discid) e.looked = true;
-    if (!e || !Object.keys(e.over).length) return renderCD();
-  }
-  if ((cd.state === 'disc') !== !!$('cdgo')) return renderCD();
-  const sig = JSON.stringify([job && [job.state, job.track, Math.round(job.progress * 100)], S.devices.map((d) => [d.mounted, d.nickname]), S.dev]);
-  if (sig === S.sigs.cdLive) return;
-  S.sigs.cdLive = sig;
-  $('cdgo')?.replaceChildren(ripButton());
-  $('cdchips')?.replaceChildren(cdChip());
-  // While ripping, the metadata is already committed: freeze what can no longer change.
-  sheet.querySelectorAll('.head, #cdtracks, #cdchips').forEach((el) => el.toggleAttribute('inert', !!job));
-  document.querySelectorAll('#cdtracks .tr').forEach((row) => {
-    const i = +row.dataset.i;
-    row.classList.toggle('cur', !!job && job.track === i);
-    row.classList.toggle('done', !!job && job.track > i);
-  });
 }
 
 /* ================================================================ boot */
 (async function boot() {
-  try { S.settings = await api('GET', '/settings'); applyTheme(S.settings.theme); } catch {}
-  if (!['library', 'tray'].includes(S.view) && !S.view.startsWith('pl:')) S.view = 'library';
+  try {
+    [S.settings, S.formats] = await Promise.all([api('GET', '/settings'), api('GET', '/formats')]);
+    applyTheme(S.settings.theme);
+  } catch {}
+  if (!isLib() && !['tray', 'cd'].includes(S.view)) S.view = 'albums';
   poll();
 })();

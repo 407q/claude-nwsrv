@@ -10,7 +10,7 @@ import uuid
 
 from .config import DB_PATH
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _lock = threading.RLock()
 rev = 0
 
@@ -26,7 +26,11 @@ CREATE TABLE IF NOT EXISTS devices (
   path_template TEXT NOT NULL DEFAULT '{albumartist}/{album}/{discprefix}{track:02} {title}',
   playlist_dir TEXT NOT NULL DEFAULT 'Playlists',
   playlist_sep TEXT NOT NULL DEFAULT '/',
-  organize INTEGER NOT NULL DEFAULT 1,
+  playlist_ext TEXT NOT NULL DEFAULT 'm3u8',
+  playlist_enc TEXT NOT NULL DEFAULT 'utf-8',
+  playlist_paths TEXT NOT NULL DEFAULT 'relative',
+  default_format TEXT NOT NULL DEFAULT 'keep',
+  convert_uploads INTEGER NOT NULL DEFAULT 0,
   automount INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL, last_seen REAL, scanned_at REAL,
   usage_total INTEGER NOT NULL DEFAULT 0, usage_used INTEGER NOT NULL DEFAULT 0
@@ -77,6 +81,7 @@ CREATE TABLE IF NOT EXISTS stage_albums (
   title TEXT NOT NULL DEFAULT '', albumartist TEXT NOT NULL DEFAULT '',
   year TEXT NOT NULL DEFAULT '', genre TEXT NOT NULL DEFAULT '',
   art TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'upload',
+  format TEXT NOT NULL DEFAULT 'auto',
   created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS stage_tracks (
@@ -90,7 +95,7 @@ CREATE TABLE IF NOT EXISTS stage_tracks (
   sample_rate INTEGER NOT NULL DEFAULT 0, bits INTEGER NOT NULL DEFAULT 0,
   channels INTEGER NOT NULL DEFAULT 0, bitrate INTEGER NOT NULL DEFAULT 0,
   size INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL DEFAULT '',
-  name TEXT NOT NULL DEFAULT ''
+  name TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id, disc, track);
 CREATE INDEX IF NOT EXISTS stage_tracks_album ON stage_tracks(album_id, disc, track);

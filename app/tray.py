@@ -6,7 +6,10 @@ import re
 import shutil
 from pathlib import Path
 
-from . import art, db, index, jobs, ops, paths, tags
+import tempfile
+
+from . import art, db, index, jobs, ops, paths, tags, transcode
+from .config import DATA_DIR
 from .config import STAGING_DIR
 
 COVER_NAMES = index.COVER_NAMES
@@ -70,17 +73,23 @@ def ingest(files: list[tuple[str, Path]]) -> list[str]:
             m["track"] = m["track"] or (int(mm.group(1)) if mm else 0)
         folder = str(Path(name).parent) if "/" in name else ""
         album = m["album"] or (Path(folder).name if folder else "") or m["title"]
-        artist = m["albumartist"] or m["artist"]
         m["art"] = art.put_safe(tags.embedded_art(tmp))
-        groups.setdefault(index.album_key(artist, album), []).append((name, tmp, m, album, artist, folder))
+        # Without an album artist tag, tracks of the same album in the same folder
+        # belong together even if every track has a different artist.
+        key = index.album_key(m["albumartist"], album, folder)
+        groups.setdefault(key, []).append((name, tmp, m, album, m["albumartist"], folder))
     out = []
-    existing = {index.album_key(a["albumartist"], a["title"]): a["id"] for a in db.q("SELECT * FROM stage_albums")}
     for key, items in groups.items():
         _, _, m0, album, artist, folder = items[0]
-        aid = existing.get(key) or create_album(album, artist, m0["year"], m0["genre"])
+        if not artist:
+            names = {i[2]["artist"] for i in items if i[2]["artist"]}
+            artist = names.pop() if len(names) == 1 else ""   # one artist: that is the album artist
+        existing = {index.album_key(a["albumartist"], a["title"]): a["id"]
+                    for a in db.q("SELECT * FROM stage_albums") if a["albumartist"]}
+        aid = (existing.get(index.album_key(artist, album)) if artist else None) or create_album(album, artist, m0["year"], m0["genre"])
         for name, tmp, m, *_ in sorted(items, key=lambda i: (i[2]["disc"], i[2]["track"], i[0])):
             meta = dict(m)
-            if meta["artist"] == artist:
+            if artist and meta["artist"] == artist:
                 meta["artist"] = ""
             add_file(aid, tmp, meta, Path(name).name)
         trs = db.q("SELECT id, track, art FROM stage_tracks WHERE album_id = ? ORDER BY disc, track, rowid", (aid,))
@@ -102,11 +111,14 @@ def ingest(files: list[tuple[str, Path]]) -> list[str]:
     return out
 
 
-ALBUM_FIELDS = {"title", "albumartist", "year", "genre"}
+ALBUM_FIELDS = {"title", "albumartist", "year", "genre", "format"}
 
 
 def patch_album(aid, body):
-    db.update("stage_albums", aid, {k: str(v).strip() for k, v in body.items()}, ALBUM_FIELDS)
+    body = {k: str(v).strip() for k, v in body.items()}
+    if "format" in body:
+        body["format"] = transcode.normalize(body["format"], allow_auto=True)
+    db.update("stage_albums", aid, body, ALBUM_FIELDS)
 
 
 def patch_track(tid, body):
@@ -119,6 +131,8 @@ def patch_track(tid, body):
                 pass
         elif k in ("title", "artist", "composer"):
             clean[k] = str(v).strip()
+        elif k == "format":
+            clean[k] = "" if v in ("", None) else transcode.normalize(str(v))
     db.update("stage_tracks", tid, clean, set(clean))
 
 
@@ -145,16 +159,27 @@ def delete_album(aid):
     shutil.rmtree(album_dir(aid), ignore_errors=True)
 
 
+def effective_format(a: dict, t: dict, dev: dict):
+    """-> (spec, explicit). Track choice > album choice > device default."""
+    if t.get("format"):
+        return t["format"], True
+    if a.get("format") and a["format"] != "auto":
+        return a["format"], True
+    if dev["convert_uploads"]:
+        return dev["default_format"], False
+    return "keep", False
+
+
 def _commit(job, aid: str, device_id: str):
     a = get(aid)
     if not a:
         raise RuntimeError("gone")
     mp = ops.mountpoint(device_id)
     dev = db.one("SELECT * FROM devices WHERE id = ?", (device_id,))
-    key = index.album_key(a["albumartist"], a["title"])
     have = {(t["disc"], t["track"], t["title"].casefold()) for t in db.q(
-        "SELECT t.disc, t.track, t.title FROM tracks t JOIN albums al ON al.id = t.album_id WHERE al.device_id = ? AND al.key = ?",
-        (device_id, key))}
+        """SELECT t.disc, t.track, t.title FROM tracks t JOIN albums al ON al.id = t.album_id
+           WHERE al.device_id = ? AND lower(al.title) = lower(?) AND lower(al.albumartist) = lower(?)""",
+        (device_id, a["title"], a["albumartist"]))}
     trs = [t for t in a["tracks"] if (t["disc"], t["track"], t["title"].casefold()) not in have]
     if not trs:
         delete_album(aid)
@@ -164,24 +189,31 @@ def _commit(job, aid: str, device_id: str):
         raise RuntimeError("not enough space on the device")
     dt = max(t["disc"] for t in a["tracks"])
     album_art = art.read(a["art"])
+    pa = {**a, "albumartist": index.path_artist(a["albumartist"], [t["artist"] for t in a["tracks"]])}
     done, album_id = 0, None
-
-    def tick(n):
-        nonlocal done
-        done += n
-        job.progress(done / total)
-
-    for i, t in enumerate(trs):
-        job.progress(done / total, f"{i + 1}/{len(trs)}")
-        src = file_of(t)
-        tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
-        tags.write(src, ops.flat_tags(a, t), art.read(t["art"]) if t["art"] else album_art, tt, dt)
-        rel = paths.unique(paths.render(dev, a, t, t["ext"], dt), lambda r: (mp / r).exists())
-        ops.copy_file(src, mp / rel, tick)
-        tid = index.index_file(device_id, mp, rel)
-        album_id = db.one("SELECT album_id FROM tracks WHERE id = ?", (tid,))["album_id"]
-        src.unlink(missing_ok=True)
-        db.x("DELETE FROM stage_tracks WHERE id = ?", (t["id"],))
+    work = Path(tempfile.mkdtemp(prefix="write-", dir=DATA_DIR))
+    try:
+        for i, t in enumerate(trs):
+            job.progress(done / total, f"{i + 1}/{len(trs)}")
+            src = file_of(t)
+            spec, explicit = effective_format(a, t, dev)
+            if transcode.needed(spec, t["codec"], explicit):
+                src = transcode.convert(src, spec, work, t["bits"] or 16)
+            ext = src.suffix.lstrip(".").lower()
+            tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
+            tags.write(src, ops.flat_tags(a, t), art.read(t["art"]) if t["art"] else album_art, tt, dt)
+            rel = paths.unique(paths.render(dev, pa, t, ext, dt), lambda r: (mp / r).exists())
+            ops.copy_file(src, mp / rel)
+            done += t["size"]
+            job.progress(done / total)
+            tid = index.index_file(device_id, mp, rel)
+            album_id = db.one("SELECT album_id FROM tracks WHERE id = ?", (tid,))["album_id"]
+            file_of(t).unlink(missing_ok=True)
+            if src.parent == work:
+                src.unlink(missing_ok=True)
+            db.x("DELETE FROM stage_tracks WHERE id = ?", (t["id"],))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     index.finalize_albums(device_id, mp, {album_id})
     if a["art"]:
         db.x("UPDATE albums SET art = ? WHERE id = ?", (a["art"], album_id))

@@ -295,7 +295,7 @@ def listing() -> list[dict]:
         v = next((v for v in vols if v.get("device_id") == r["id"]), None)
         mp = v.get("system_mount") if v else None
         out.append({
-            **r, "automount": bool(r["automount"]), "organize": bool(r["organize"]), "registered": True,
+            **r, "automount": bool(r["automount"]), "convert_uploads": bool(r["convert_uploads"]), "registered": True,
             "connected": v is not None, "mounted": bool(mp),
             "key": v["key"] if v else None, "fstype": v["fstype"] if v else "",
             "label": v["label"] if v else "", "size": v["size"] if v else 0,
@@ -316,14 +316,15 @@ def listing() -> list[dict]:
     return out
 
 
-def register(key: str) -> str:
+def register(key: str, fields: dict | None = None) -> str:
+    """Register a volume, with the settings chosen on the setup screen."""
     with _lock:
         v = _volumes.get(key)
     if not v:
         raise KeyError(key)
     count = db.one("SELECT COUNT(*) AS n FROM devices")["n"]
     dev_id = db.new_id()
-    nickname = v["model"] or v["label"] or "DAP"
+    nickname = (fields or {}).get("nickname") or v["model"] or v["label"] or "DAP"
     cfg = settings.get_all()
     db.x("""INSERT INTO devices (id, fs_uuid, usb_serial, nickname, vendor, model, usb_id,
             color, music_root, path_template, playlist_dir, created_at, last_seen)
@@ -331,6 +332,10 @@ def register(key: str) -> str:
          (dev_id, v["fs_uuid"], v["usb_serial"], nickname, v["vendor"], v["model"],
           v["usb_id"], count % 8, cfg["default_root"], cfg["default_template"],
           cfg["default_playlist_dir"], db.now(), db.now()))
+    if fields:
+        allowed = {"color", "music_root", "path_template", "default_format", "convert_uploads",
+                   "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths", "automount"}
+        db.update("devices", dev_id, {k: v2 for k, v2 in fields.items() if k in allowed}, allowed)
     _user_unmounted.discard(key)
     scan()
     mp = mountpoint(dev_id)

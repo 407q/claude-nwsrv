@@ -23,8 +23,33 @@ COVER_NAMES = ("cover", "folder", "front", "album", "jacket")
 PLAYLIST_EXT = (".m3u", ".m3u8")
 
 
-def album_key(albumartist: str, title: str) -> str:
-    return f"{albumartist.strip().casefold()}\x1f{title.strip().casefold()}"
+def album_key(albumartist: str, title: str, folder: str = "") -> str:
+    """Albums group by (album artist, title). Without an album artist tag
+    (typical for compilations) they group by (folder, title) instead, so a
+    various-artists album does not split into one album per artist."""
+    if albumartist.strip():
+        return f"{albumartist.strip().casefold()}\x1f{title.strip().casefold()}"
+    return f"\x1e{folder.strip().casefold()}\x1f{title.strip().casefold()}"
+
+
+def artist_label(albumartist: str, artists, style: str = "various") -> str:
+    """What to show as an album's artist when the tag may be missing."""
+    if albumartist:
+        return albumartist
+    names = [a for a in dict.fromkeys(artists) if a]
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if style == "names":
+        return "、".join(names[:2]) + (f"、他{len(names) - 2}名" if len(names) > 2 else "")
+    return "Various Artists"
+
+
+def path_artist(albumartist: str, artists) -> str:
+    """Folder name for the album artist: compilations go under Various Artists."""
+    names = [a for a in dict.fromkeys(artists) if a]
+    return albumartist or (names[0] if len(names) == 1 else "Various Artists" if names else "")
 
 
 def _title_from_name(rel: str):
@@ -33,8 +58,8 @@ def _title_from_name(rel: str):
     return (m.group(2), int(m.group(1))) if m else (stem, 0)
 
 
-def ensure_album(device_id: str, title: str, albumartist: str, year="", genre="") -> str:
-    key = album_key(albumartist, title)
+def ensure_album(device_id: str, title: str, albumartist: str, year="", genre="", folder="") -> str:
+    key = album_key(albumartist, title, folder)
     row = db.one("SELECT id, year, genre FROM albums WHERE device_id = ? AND key = ?", (device_id, key))
     if row:
         if (year and not row["year"]) or (genre and not row["genre"]):
@@ -54,12 +79,12 @@ def index_file(device_id: str, mp: Path, rel: str) -> str:
     if not info["title"]:
         info["title"], n = _title_from_name(rel)
         info["track"] = info["track"] or n
-    folder = posixpath.basename(posixpath.dirname(rel))
-    album_title = info["album"] or folder or info["title"]
-    albumartist = info["albumartist"] or info["artist"]
-    album_id = ensure_album(device_id, album_title, albumartist, info["year"], info["genre"])
+    folder = posixpath.dirname(rel)
+    album_title = info["album"] or posixpath.basename(folder) or info["title"]
+    albumartist = info["albumartist"]
+    album_id = ensure_album(device_id, album_title, albumartist, info["year"], info["genre"], folder)
     art_key = art.put_safe(tags.embedded_art(p))
-    artist = "" if info["artist"] == albumartist else info["artist"]
+    artist = "" if albumartist and info["artist"] == albumartist else info["artist"]
     st = p.stat()
     row = db.one("SELECT id FROM tracks WHERE device_id = ? AND path = ?", (device_id, rel))
     vals = (album_id, info["disc"], info["track"], info["title"], artist, info["composer"],
@@ -234,7 +259,10 @@ def write_playlist(playlist_id: str, mp: Path):
     out = ["#EXTM3U"]
     for it in items:
         if it["path"]:
-            rel = posixpath.relpath(it["path"], base or ".")
+            if dev["playlist_paths"] == "absolute":
+                rel = "/" + it["path"]
+            else:
+                rel = posixpath.relpath(it["path"], base or ".")
             if dev["playlist_sep"] == "\\":
                 rel = rel.replace("/", "\\")
             out.append(f"#EXTINF:{int(it['duration'] or 0)},{it['artist'] or it['albumartist'] or ''} - {it['title']}")
@@ -244,6 +272,7 @@ def write_playlist(playlist_id: str, mp: Path):
     target = mp / pl["path"]
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".part")
-    tmp.write_text("\r\n".join(out) + "\r\n", encoding="utf-8")
+    enc = dev["playlist_enc"] if dev["playlist_enc"] in ("utf-8", "utf-8-sig", "cp932") else "utf-8"
+    tmp.write_bytes(("\r\n".join(out) + "\r\n").encode(enc, errors="replace"))
     os.replace(tmp, target)
     db.x("UPDATE playlists SET mtime = ?, updated_at = ? WHERE id = ?", (target.stat().st_mtime, db.now(), playlist_id))

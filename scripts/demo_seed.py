@@ -34,7 +34,10 @@ ALBUMS = [
     ("Fieldwork", "Yuto Sato Trio", 2022, "Jazz", ["#606c38", "#fefae0", "#bc6c25"]),
     ("Neon Garden", "KIRA", 2025, "Electronic", ["#0d0221", "#ff2a6d", "#05d9e8"]),
     ("Slow Orbit", "Aoi Lane", 2024, "City Pop", ["#ffcad4", "#9d8189", "#3a3042"]),
+    # A compilation: no album artist tag, a different artist on every track.
+    ("Summer Hits 2024", None, 2024, "Pop", ["#ff7b54", "#ffd56f", "#939b62"]),
 ]
+COMPILATION = ["Aoi Lane", "Kaito Mori", "Hana Ogawa", "Lena Park", "KIRA", "Mika Ito"]
 
 
 def cover(path: Path, colors, seed):
@@ -101,7 +104,7 @@ def main():
             ffmpeg("-f", "lavfi", "-i", f"sine=frequency={180 + t * 40}:duration=1", "-ac", "2",
                    "-ar", "96000" if hires and ext == "flac" else "44100",
                    *(["-sample_fmt", "s32"] if hires and ext == "flac" else []),
-                   "-metadata", f"title=Track {t}", "-metadata", f"artist={artist}",
+                   "-metadata", f"title=Track {t}", "-metadata", f"artist={artist or COMPILATION[t % len(COMPILATION)]}",
                    "-metadata", f"album={title}", "-metadata", f"track={t}",
                    "-metadata", f"date={year}", "-metadata", f"genre={genre}", str(f))
             fields += [("files", f.read_bytes(), f.name), ("paths", f"{title}/{f.name}", None)]
@@ -110,23 +113,26 @@ def main():
 
     devs = [d for d in call("GET", "/api/state")["devices"] if not d["registered"]]
     reg = []
-    for i, d in enumerate(devs):
-        dev_id = call("POST", "/api/devices", {"key": d["key"]})["id"]
-        call("PATCH", f"/api/devices/{dev_id}", {"color": [0, 5, 3, 6][i % 4]})
+    # The first DAP converts uploads to MP3 (as an older Walkman would want); the second keeps files as they are.
+    presets = [{"color": 3, "default_format": "mp3:256", "convert_uploads": True, "music_root": "MUSIC"},
+               {"color": 5, "default_format": "flac:8", "convert_uploads": False, "music_root": "MUSIC"}]
+    for i, d in enumerate(sorted(devs, key=lambda d: d["key"])[:2]):   # any further DAP is left to set up by hand
+        dev_id = call("POST", "/api/devices", {"key": d["key"], **presets[i]})["id"]
         reg.append(dev_id)
     time.sleep(3)  # automount + first scan
     # Write most albums to the first DAP, some to the second, leave two in the tray.
-    tray = call("GET", "/api/tray")
+    tray = sorted(call("GET", "/api/tray"), key=lambda a: a["title"] in ("Neon Garden", "Slow Orbit"))
     for n, a in enumerate(tray[:-2]):
         target = reg[0] if n % 3 != 2 or len(reg) < 2 else reg[1]
         call("POST", f"/api/tray/{a['id']}/commit", {"device": target})
-    time.sleep(6)
+    time.sleep(15)
     if reg:
         albums = call("GET", f"/api/devices/{reg[0]}/albums")
         pick = lambda *names: [a["id"] for a in albums if a["title"] in names]
         call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "夜のドライブ", "album_ids": pick("Night Drive", "Neon Garden", "Slow Orbit")})
         call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "静かな朝", "album_ids": pick("静かな部屋", "Glass Harbor")})
         call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "Jazz", "album_ids": pick("Paper Moon", "Fieldwork")})
+        call("POST", f"/api/devices/{reg[0]}/playlists", {"name": "夏", "album_ids": pick("Summer Hits 2024", "Low Tide")})
     print("done")
 
 
