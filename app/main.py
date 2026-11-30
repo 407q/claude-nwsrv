@@ -9,9 +9,10 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import art, cd, db, devices, index, jobs, online, ops, paths, settings, transcode, tray
+from . import art, backup, cd, db, devices, index, jobs, online, ops, paths, search, settings, transcode, tray
 from .config import DATA_DIR, STAGING_DIR, WEB_DIR
 
+VERSION = "0.3"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 db.init()
 
@@ -20,6 +21,7 @@ db.init()
 async def lifespan(_app):
     devices.scan()
     devices.start_monitor()
+    backup.start_scheduler()
     yield
 
 
@@ -61,7 +63,8 @@ def get_settings():
     usage = shutil.disk_usage(DATA_DIR)
     tray_bytes = sum(p.stat().st_size for p in STAGING_DIR.rglob("*") if p.is_file())
     return {**data, "_info": {"data_dir": str(DATA_DIR), "free": usage.free, "tray_bytes": tray_bytes,
-                              "cd_drive": cd.drive_present(), "version": "0.2"}}
+                              "cd_drive": cd.drive_present(), "version": VERSION,
+                              "art_bytes": backup.art_bytes()}}
 
 
 @app.patch("/api/settings")
@@ -216,9 +219,22 @@ def list_albums(device_id: str):
     artists = {}
     for r in db.q("SELECT album_id, artist FROM tracks WHERE device_id = ? ORDER BY disc, track", (device_id,)):
         artists.setdefault(r["album_id"], []).append(r["artist"])
-    out = [_with_label(a, artists.get(a["id"], [])) for a in albums]
+    out = []
+    for a in albums:
+        names = artists.get(a["id"], [])
+        a = _with_label(a, names)
+        # Everyone who performs on the album, so the artist view can list the
+        # compilations and guest spots a person appears on, not only their own albums.
+        people = [p for n in [a["albumartist"], *names] for p in index.split_artists(n)]
+        a["artists"] = [p for p in dict.fromkeys(people) if p != a["display_artist"]]
+        out.append(a)
     out.sort(key=lambda a: (a["display_artist"].casefold(), a["year"], a["title"].casefold()))
     return out
+
+
+@app.get("/api/devices/{device_id}/search")
+def search_library(device_id: str, q: str = ""):
+    return search.search(device_id, q)
 
 
 @app.get("/api/devices/{device_id}/tracks")
@@ -499,6 +515,55 @@ def dismiss_job(job_id: str):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ backups
+
+@app.get("/api/backups")
+def backups_list():
+    return backup.listing()
+
+
+@app.post("/api/backups")
+def backups_create(body: dict = Body(default={})):
+    art_ = body.get("art")
+    return backup.create(None if art_ is None else bool(art_))
+
+
+@app.get("/api/backups/{name}")
+def backups_download(name: str):
+    try:
+        p = backup.file(name)
+    except FileNotFoundError:
+        _404()
+    return FileResponse(p, media_type="application/zip", filename=name)
+
+
+@app.delete("/api/backups/{name}")
+def backups_delete(name: str):
+    try:
+        backup.delete(name)
+    except FileNotFoundError:
+        _404()
+    return {"ok": True}
+
+
+@app.post("/api/backups/{name}/restore")
+def backups_restore(name: str):
+    try:
+        return backup.restore(name)
+    except FileNotFoundError:
+        _404()
+    except backup.BackupError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/api/backups/upload")
+def backups_upload(file: UploadFile = File(...)):
+    try:
+        return backup.info(backup.file(backup.save_upload(file.file, file.filename or "")))
+    except backup.BackupError as e:
+        raise HTTPException(400, str(e))
+
+
 # ------------------------------------------------------------------ CD
 
 @app.post("/api/cd/rip")
@@ -528,4 +593,10 @@ def cd_eject():
     return {"ok": True}
 
 
-app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+if (WEB_DIR / "index.html").exists():
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+else:
+    @app.get("/")
+    def _no_ui():
+        return Response("The web UI is not built. Run `npm ci && npm run build` in frontend/ "
+                        "(or use the Docker image).\n", media_type="text/plain", status_code=503)

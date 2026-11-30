@@ -76,7 +76,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--fg);
@@ -773,6 +773,9 @@ body { transition: none; }
 .facet .fh { padding: 16px 32px 0; display: flex; align-items: baseline; gap: 12px; }
 .facet .fh h3 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .facet .fh .facts { margin: 0; }
+/* Appearances: the same grid under a quieter heading, after the artist's own albums. */
+.facet .fh.sub-h { padding-top: 4px; }
+.facet .fh h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-muted); }
 
 /* Songs table */
 .songs { padding: 0 32px 64px; }
@@ -884,3 +887,23 @@ button.fmt:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-muted)
 .drop-big { cursor: pointer; }
 .drop-big .acts { display: flex; gap: 8px; }
 .drop-big:not(.tall) { grid-template-columns: 40px 1fr auto; }
+
+/* ------------------------------------------------------------ backups (settings) */
+.btn.armed { background: var(--danger); color: #fff; box-shadow: none; }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 13px; }
+.backup-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.blist { margin-top: 14px; display: flex; flex-direction: column; }
+.brow { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 4px 14px;
+  padding: 8px 0; box-shadow: inset 0 -1px 0 var(--border); font-size: 13px; }
+.brow:last-child { box-shadow: none; }
+.brow .when { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.brow .what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; color: var(--fg-muted); }
+.brow .bdev { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.brow .bdev .dot { width: 7px; height: 7px; }
+.brow .size { color: var(--fg-muted); font-size: 12px; }
+.brow .bacts { display: flex; align-items: center; gap: 2px; }
+@media (max-width: 720px) {
+  .brow { grid-template-columns: 1fr auto; }
+  .brow .what { grid-column: 1 / -1; grid-row: 2; }
+  .brow .size { display: none; }
+}

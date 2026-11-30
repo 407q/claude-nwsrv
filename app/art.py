@@ -73,3 +73,13 @@ def read(key: str) -> bytes | None:
         return None
     p = path(key)
     return p.read_bytes() if p.exists() else None
+
+
+def restore(key: str, cover: bytes):
+    """Put back a cover from a backup under its own key, and remake the thumbnail."""
+    p = path(key)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(cover)
+    t = Image.open(io.BytesIO(cover)).convert("RGB")
+    t.thumbnail((THUMB_MAX, THUMB_MAX), Image.LANCZOS)
+    t.save(path(key, "thumb"), "JPEG", quality=85)

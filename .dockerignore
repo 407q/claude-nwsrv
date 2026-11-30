@@ -1,4 +1,6 @@
 .git
 data
 docs
+web
+frontend/node_modules
 **/__pycache__

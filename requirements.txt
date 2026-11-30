@@ -4,3 +4,4 @@ python-multipart==0.0.20
 mutagen==1.47.0
 pillow==11.1.0
 httpx==0.28.1
+rapidfuzz==3.14.6

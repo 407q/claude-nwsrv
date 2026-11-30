@@ -1,3 +1,6 @@
 data/
 __pycache__/
 *.pyc
+# Built web UI (frontend/ → npm run build); the Docker image builds its own.
+web/
+node_modules/

@@ -38,6 +38,14 @@ ALBUMS = [
     ("Summer Hits 2024", None, 2024, "Pop", ["#ff7b54", "#ffd56f", "#939b62"]),
 ]
 COMPILATION = ["Aoi Lane", "Kaito Mori", "Hana Ogawa", "Lena Park", "KIRA", "Mika Ito"]
+TITLES = ["Midnight Signal", "Harbor Lights", "Paper Planes", "Undertow", "雨上がりの坂道", "Weightless",
+          "Northern Line", "夜明け前", "Static Bloom", "Driftwood", "Afterglow", "ひかりの粒", "Satellite",
+          "Slow Motion", "Blue Hour", "Tidal", "月の裏側", "Window Seat", "Low Light", "Echo Park",
+          "Silver Lining", "Lantern", "春を待つ", "Wildflower", "Overpass", "Glasshouse", "Neon Rain",
+          "Small Hours", "遠い街", "Firefly", "Long Way Home", "Monochrome", "Velvet", "Cold Coffee",
+          "白い息", "Parallel", "Rooftop", "Mirage", "Shoreline", "風の通り道", "Daydream", "Orbit"]
+# Guest spots: (album, track number) -> track artist. They show up under that person in the artist view.
+GUESTS = {("Night Drive", 3): "Aoi Lane feat. KIRA", ("Meridian", 2): "Lena Park feat. Kaito Mori"}
 
 
 def cover(path: Path, colors, seed):
@@ -104,7 +112,9 @@ def main():
             ffmpeg("-f", "lavfi", "-i", f"sine=frequency={180 + t * 40}:duration=1", "-ac", "2",
                    "-ar", "96000" if hires and ext == "flac" else "44100",
                    *(["-sample_fmt", "s32"] if hires and ext == "flac" else []),
-                   "-metadata", f"title=Track {t}", "-metadata", f"artist={artist or COMPILATION[t % len(COMPILATION)]}",
+                   "-metadata", f"title={TITLES[(n * 7 + t * 3) % len(TITLES)]}",
+                   "-metadata", f"artist={GUESTS.get((title, t)) or artist or COMPILATION[t % len(COMPILATION)]}",
+                   *(["-metadata", f"album_artist={artist}"] if artist else []),
                    "-metadata", f"album={title}", "-metadata", f"track={t}",
                    "-metadata", f"date={year}", "-metadata", f"genre={genre}", str(f))
             fields += [("files", f.read_bytes(), f.name), ("paths", f"{title}/{f.name}", None)]
