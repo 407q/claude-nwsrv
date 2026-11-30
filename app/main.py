@@ -112,6 +112,8 @@ def register_device(body: dict = Body(...)):
         return {"id": devices.register(body.get("key", ""), _clean_device(body))}
     except KeyError:
         _404("volume disappeared")
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
 
 
 @app.patch("/api/devices/{device_id}")

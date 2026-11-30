@@ -102,6 +102,16 @@ def _lsblk() -> list[dict]:
         return []
 
 
+def _probe_uuid(dev: str) -> str:
+    """Read the UUID from the filesystem itself when lsblk only had udev's (empty) answer."""
+    try:
+        r = subprocess.run(["blkid", "-p", "-s", "UUID", "-o", "value", dev],
+                           capture_output=True, text=True, timeout=10)
+        return r.stdout.strip()
+    except Exception:
+        return ""
+
+
 def _clean(s):
     return " ".join((s or "").split())
 
@@ -121,8 +131,13 @@ def _real_volumes() -> list[dict]:
         parts = [c for c in disk.get("children") or [] if c.get("fstype")]
         if not parts and disk.get("fstype"):
             parts = [disk]
-        for part in parts:
-            fs_uuid = part.get("uuid") or ""
+        for n, part in enumerate(parts):
+            fs_uuid = part.get("uuid") or _probe_uuid(part["path"])
+            if not fs_uuid:
+                # No filesystem UUID (lsblk had no udev data, or the firmware wrote a
+                # zero volume serial). Without a stand-in the volume could be
+                # registered but never matched again, and setup would loop.
+                fs_uuid = f"nouuid:{n}:{part.get('fstype') or ''}:{int(part.get('size') or 0)}"
             vols.append({
                 "key": f"{serial}|{fs_uuid or part['path']}",
                 "dev": part["path"],
@@ -339,6 +354,11 @@ def register(key: str, fields: dict | None = None) -> str:
         db.update("devices", dev_id, {k: v2 for k, v2 in fields.items() if k in allowed}, allowed)
     _user_unmounted.discard(key)
     scan()
+    if not volume_for(dev_id):
+        # Registered but not recognised as connected: say so instead of silently
+        # sending the user back to "new DAP found", and leave no orphan row.
+        db.x("DELETE FROM devices WHERE id = ?", (dev_id,))
+        raise RuntimeError("could not identify this volume after registering it")
     mp = mountpoint(dev_id)
     if mp:
         request_scan(dev_id, mp)
