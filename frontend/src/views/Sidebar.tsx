@@ -115,7 +115,7 @@ function Jobs() {
   const now = Date.now() / 1000;
   const list = jobs.filter((j) => j.state !== 'done' || now - (j.finished || now) < 4);
   if (!list.length) return null;
-  const label: Record<string, string> = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み', convert: '変換', reorganize: 'フォルダの整理' };
+  const label: Record<string, string> = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み', convert: '変換', reorganize: 'フォルダの整理', backup: 'バックアップ', restore: '書き戻し' };
   const st = { devices, dev: null, jobs };
   return (
     <div className="jobs">{list.map((j) => {

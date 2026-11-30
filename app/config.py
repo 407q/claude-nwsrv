@@ -6,7 +6,7 @@ DATA_DIR = Path(os.environ.get("DAPDOCK_DATA", "/data"))
 DB_PATH = DATA_DIR / "dapdock.sqlite3"
 ART_DIR = DATA_DIR / "art"          # content-addressed artwork cache
 STAGING_DIR = DATA_DIR / "tray"     # uploads and CD rips waiting to be written to a DAP
-BACKUP_DIR = DATA_DIR / "backups"   # settings + indexes as zip (no audio)
+BACKUP_DIR = DATA_DIR / "backups"   # zips: settings, indexes and the DAPs' music
 MOUNT_ROOT = Path(os.environ.get("DAPDOCK_MOUNT_ROOT", "/mnt/dap"))
 # The built web UI (frontend/ → npm run build). The Docker image puts it here too.
 WEB_DIR = Path(os.environ.get("DAPDOCK_WEB", Path(__file__).resolve().parent.parent / "web"))

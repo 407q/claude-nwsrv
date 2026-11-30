@@ -14,9 +14,10 @@ DEFAULTS = {
     "default_template": "{albumartist}/{album}/{discprefix}{track:02} {title}",
     "default_playlist_dir": "Playlists",
     "compilation_label": "various",  # various ("Various Artists") | names ("A、B、他3名")
-    "backup_interval": "daily",      # off | daily | weekly (only when something changed)
-    "backup_keep": 7,                # automatic backups to keep; ones made by hand stay
-    "backup_art": False,             # include artwork (larger)
+    "backup_interval": "weekly",     # off | daily | weekly (only when something changed)
+    "backup_keep": 3,                # automatic backups to keep; ones made by hand stay
+    "backup_music": True,            # include the music of the mounted DAPs
+    "backup_art": False,             # include the artwork cache
 }
 
 

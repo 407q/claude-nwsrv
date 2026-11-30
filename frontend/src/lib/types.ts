@@ -152,8 +152,9 @@ export interface Settings {
   compilation_label: 'various' | 'names';
   backup_interval: 'off' | 'daily' | 'weekly';
   backup_keep: number;
+  backup_music: boolean;
   backup_art: boolean;
-  _info: { data_dir: string; free: number; tray_bytes: number; cd_drive: boolean; version: string; art_bytes: number };
+  _info: { data_dir: string; free: number; tray_bytes: number; cd_drive: boolean; version: string; art_bytes: number; music_bytes: number };
 }
 
 export type Formats = Record<string, { label: string; lossless: boolean; q: string[] }>;
@@ -164,8 +165,10 @@ export interface Backup {
   created: number;
   kind: 'manual' | 'auto' | 'restore';
   art: number;
+  music: number;
   valid: boolean;
-  devices: { id: string; nickname: string; color: number; albums: number; tracks: number; playlists: number }[];
+  devices: { id: string; nickname: string; color: number; albums: number; tracks: number; playlists: number;
+    folder: string | null; files: number; bytes: number }[];
 }
 
 export interface ArtResult { thumb: string; full: string; title: string; artist: string; year: string; source: string }

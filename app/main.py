@@ -64,7 +64,7 @@ def get_settings():
     tray_bytes = sum(p.stat().st_size for p in STAGING_DIR.rglob("*") if p.is_file())
     return {**data, "_info": {"data_dir": str(DATA_DIR), "free": usage.free, "tray_bytes": tray_bytes,
                               "cd_drive": cd.drive_present(), "version": VERSION,
-                              "art_bytes": backup.art_bytes()}}
+                              "art_bytes": backup.art_bytes(), "music_bytes": backup.music_bytes()}}
 
 
 @app.patch("/api/settings")
@@ -524,8 +524,12 @@ def backups_list():
 
 @app.post("/api/backups")
 def backups_create(body: dict = Body(default={})):
-    art_ = body.get("art")
-    return backup.create(None if art_ is None else bool(art_))
+    """Starts a background job (with music it can take minutes); the list updates when it is done."""
+    opt = lambda k: None if body.get(k) is None else bool(body[k])
+    try:
+        return backup.submit_create(include_art=opt("art"), include_music=opt("music"))
+    except backup.BackupError as e:
+        raise HTTPException(409, str(e))
 
 
 @app.get("/api/backups/{name}")
@@ -554,6 +558,16 @@ def backups_restore(name: str):
         _404()
     except backup.BackupError as e:
         raise HTTPException(409, str(e))
+
+
+@app.post("/api/backups/{name}/write-back")
+def backups_write_back(name: str, body: dict = Body(...)):
+    """Copy one DAP's music from the backup onto a mounted DAP (only what it does not have)."""
+    try:
+        ops.mountpoint(body.get("to", ""))
+        return backup.submit_write_back(name, body.get("from", ""), body.get("to", ""))
+    except FileNotFoundError:
+        _404()
 
 
 @app.post("/api/backups/upload")

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { gb, num, vars, when } from '../lib/format';
 import type { Backup, Settings } from '../lib/types';
-import { Arm, Gh, Line, Seg, Switch } from '../components/ui';
-import { api, applyTheme, set, syncState, toast, useS } from '../store';
+import { Arm, Dot, Gh, Line, Seg, Switch, TipBtn } from '../components/ui';
+import { PopNote, PopRow } from '../components/menus';
+import { api, applyTheme, connected, popover, set, syncState, toast, useS } from '../store';
 import { SheetBody } from './AlbumSheet';
 
 async function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
@@ -83,6 +84,7 @@ const reloadBackups = async () => set({ backups: await api<Backup[]>('GET', '/ba
 
 function BackupSection({ s }: { s: Settings }) {
   const list = useS((st) => st.backups) || [];
+  const job = useS((st) => st.jobs.find((j) => j.kind === 'backup' && (j.state === 'running' || j.state === 'queued')));
   const file = useRef<HTMLInputElement>(null);
   const kindLabel: Record<string, string | null> = { manual: null, auto: '自動', restore: '戻す前' };
   return (
@@ -97,11 +99,15 @@ function BackupSection({ s }: { s: Settings }) {
           </Line>
         </div>
       )}
+      {/* The sizes are what one backup made now would add: the real numbers, not a description. */}
+      <Line label="音楽ファイルも含める" hint={<span className="num">+{gb(s._info.music_bytes)}</span>}>
+        <Switch on={s.backup_music} onChange={(v) => setSetting('backup_music', v)} />
+      </Line>
       <Line label="ジャケットも含める" hint={<span className="num">+{gb(s._info.art_bytes)}</span>}>
         <Switch on={s.backup_art} onChange={(v) => setSetting('backup_art', v)} />
       </Line>
       <div className="backup-acts">
-        <button className="btn outline" onClick={async () => { await api('POST', '/backups', {}); reloadBackups(); }}><Icon name="plus" />今すぐ作る</button>
+        <button className="btn outline" disabled={!!job} onClick={() => api('POST', '/backups', {}).then(syncState)}><Icon name="plus" />今すぐ作る</button>
         <button className="btn outline" onClick={() => file.current?.click()}><Icon name="upload" />ファイルを読み込む</button>
         <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
@@ -112,16 +118,22 @@ function BackupSection({ s }: { s: Settings }) {
           toast(when(b.created)); reloadBackups();
         }} />
       </div>
+      {job ? (
+        <div className="bprog"><span className="num">{job.detail || '準備中'}</span><div className="bar"><i style={{ width: `${job.progress * 100}%` }} /></div></div>
+      ) : null}
       {list.length ? (
         <div className="blist">{list.map((b) => {
           const tracks = b.devices.reduce((n, d) => n + d.tracks, 0);
+          const withMusic = b.devices.filter((d) => d.folder);
           return (
             <div key={b.name} className="brow">
               <div className="when num">{when(b.created)}{kindLabel[b.kind] ? <span className="tag">{kindLabel[b.kind]}</span> : null}</div>
               <div className="what">
                 {b.devices.map((d) => (
-                  <span key={d.id} className="bdev" title={`${d.nickname}: ${num(d.albums)} アルバム · ${num(d.tracks)} 曲 · ${d.playlists} プレイリスト`}>
-                    <span className="dot" style={vars({ '--c': `var(--d${d.color % 8})` })} />{d.nickname}
+                  // A DAP that was not mounted contributed its index only: drawn faint, without the note.
+                  <span key={d.id} className={`bdev${d.folder ? '' : ' faint'}`}
+                    title={`${d.nickname}: ${num(d.albums)} アルバム · ${num(d.tracks)} 曲 · ${d.playlists} プレイリスト${d.folder ? ` · 音楽 ${num(d.files)} ファイル` : ''}`}>
+                    <span className="dot" style={vars({ '--c': `var(--d${d.color % 8})` })} />{d.nickname}{d.folder ? <Icon name="note" /> : null}
                   </span>
                 ))}
                 <span className="num faint">{num(tracks)} 曲{b.art ? ` · ジャケット ${num(b.art)}` : ''}</span>
@@ -129,6 +141,7 @@ function BackupSection({ s }: { s: Settings }) {
               <span className="size num">{gb(b.size)}</span>
               <span className="bacts">
                 <a className="icon-btn" href={`/api/backups/${b.name}`} download={b.name} title="ダウンロード" aria-label="ダウンロード"><Icon name="down" /></a>
+                {withMusic.length ? <TipBtn icon="send" title="音楽を DAP に書き戻す" onClick={(e) => writeBackMenu(e.currentTarget, b)} /> : null}
                 <Arm className="btn outline sm" title="この時点に戻す" disabled={!b.valid} onCommit={async () => {
                   await api('POST', `/backups/${b.name}/restore`);
                   toast(`${when(b.created)} に戻しました`);
@@ -141,7 +154,30 @@ function BackupSection({ s }: { s: Settings }) {
           );
         })}</div>
       ) : null}
-      <div className="stat" style={{ marginTop: 10 }}><div>保存先 <b>{s._info.data_dir}/backups</b></div></div>
+      <div className="stat" style={{ marginTop: 10 }}>
+        <div>保存先 <b>{s._info.data_dir}/backups</b></div>
+        <div>空き容量 <b>{gb(s._info.free)}</b></div>
+      </div>
     </div>
   );
+}
+
+/* Which DAP's music, onto which mounted DAP. Copies only what the DAP does not have,
+   into the same folders, so it also fills a replacement DAP. */
+function writeBackMenu(anchor: HTMLElement, b: Backup) {
+  popover(anchor, () => {
+    const devices = useS((st) => st.devices);
+    const targets = connected({ devices, dev: null, jobs: [] }).filter((d) => d.mounted);
+    return <>{b.devices.filter((d) => d.folder).map((src, i) => (
+      <Fragment key={src.id}>
+        {i ? <div className="sep" /> : null}
+        <div className="head-row"><span className="dot" style={{ ...vars({ '--c': `var(--d${src.color % 8})` }), width: 7, height: 7, display: 'inline-block', marginRight: 6 }} />
+          {src.nickname} · {gb(src.bytes)} →</div>
+        {targets.length ? targets.map((t) => (
+          <PopRow key={t.id} lead={<Dot d={t} />} label={t.nickname} aux={<span className="aux num">{t.usage ? gb(t.usage.free) : ''}</span>}
+            onClick={async () => { await api('POST', `/backups/${b.name}/write-back`, { from: src.id, to: t.id }); toast(`→ ${t.nickname}`); syncState(); }} />
+        )) : <PopNote>マウント中の DAP がありません</PopNote>}
+      </Fragment>
+    ))}</>;
+  }, { width: 280 });
 }

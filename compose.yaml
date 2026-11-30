@@ -11,7 +11,7 @@ services:
     # narrower setup with cap_add + device_cgroup_rules.
     privileged: true
     volumes:
-      - ./data:/data                 # index, artwork cache, tray, backups (no music)
+      - ./data:/data                 # index, artwork cache, tray, backups (with music: plan the space)
       - /dev:/dev                    # hot-plugged USB disks and /dev/sr0
       - /run/udev:/run/udev:ro       # serial numbers / filesystem UUIDs via udev
     environment:
