@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 
 from .config import DB_PATH
 
@@ -107,6 +108,8 @@ CREATE INDEX IF NOT EXISTS stage_tracks_album ON stage_tracks(album_id, disc, tr
 ADDED_COLUMNS = [
     ("devices", "max_rate", "INTEGER NOT NULL DEFAULT 0"),
     ("devices", "max_bits", "INTEGER NOT NULL DEFAULT 0"),
+    # Set by a restore: write the file back if the DAP no longer has it.
+    ("playlists", "restored", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -160,6 +163,20 @@ def many(sql, seq):
     with _lock, _connect() as con:
         con.executemany(sql, seq)
     rev += 1
+
+
+@contextmanager
+def tx():
+    """One connection for several statements, committed together (or not at all)."""
+    global rev
+    with _lock, _connect() as con:
+        yield con
+    rev += 1
+
+
+def columns(table: str) -> list[str]:
+    with _lock, _connect() as con:
+        return [r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()]
 
 
 def bump():

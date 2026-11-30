@@ -46,6 +46,15 @@ def artist_label(albumartist: str, artists, style: str = "various") -> str:
     return "Various Artists"
 
 
+_ARTIST_SPLIT = re.compile(r"\s+(?:feat\.?|ft\.|featuring|with)\s+|\s*[;；、／]\s*|\s+/\s+|\s+(?:×|x)\s+", re.I)
+
+
+def split_artists(name: str) -> list[str]:
+    """The people named in one artist tag: "A feat. B" → A, B. Only separators that
+    cannot be part of a name are used: "Simon & Garfunkel" or "Earth, Wind & Fire" stay whole."""
+    return [p.strip() for p in _ARTIST_SPLIT.split(name or "") if p.strip()]
+
+
 def path_artist(albumartist: str, artists) -> str:
     """Folder name for the album artist: compilations go under Various Artists."""
     names = [a for a in dict.fromkeys(artists) if a]
@@ -225,6 +234,8 @@ def scan_playlists(device_id: str, mp: Path, rels: list[str]):
         except OSError:
             continue
         p = known.get(rel)
+        if p and p.get("restored"):
+            db.x("UPDATE playlists SET restored = 0 WHERE id = ?", (p["id"],), quiet=True)
         if p and abs(p["mtime"] - st.st_mtime) < 2.5:
             # Unchanged file: just re-resolve entries that were missing.
             for it in db.q("SELECT pos, raw FROM playlist_items WHERE playlist_id = ? AND track_id IS NULL", (p["id"],)):
@@ -243,8 +254,21 @@ def scan_playlists(device_id: str, mp: Path, rels: list[str]):
         db.many("INSERT INTO playlist_items (playlist_id, pos, track_id, raw) VALUES (?,?,?,?)",
                 [(pid, i, resolve(rel, e, path_map), e) for i, e in enumerate(entries)])
     for path, p in known.items():
-        if path not in rels:
-            db.x("DELETE FROM playlists WHERE id = ?", (p["id"],))
+        if path in rels:
+            continue
+        if p.get("restored"):
+            # Came back from a backup and the DAP no longer has the file: write it again.
+            # Entries now resolve against the tracks that are really on the DAP.
+            for it in db.q("SELECT pos, raw FROM playlist_items WHERE playlist_id = ?", (p["id"],)):
+                tid = resolve(path, it["raw"], path_map) if it["raw"] else None
+                db.x("UPDATE playlist_items SET track_id = ? WHERE playlist_id = ? AND pos = ?", (tid, p["id"], it["pos"]), quiet=True)
+            db.x("UPDATE playlists SET restored = 0 WHERE id = ?", (p["id"],))
+            try:
+                write_playlist(p["id"], mp)
+            except OSError as e:
+                log.warning("restore playlist %s failed: %s", path, e)
+            continue
+        db.x("DELETE FROM playlists WHERE id = ?", (p["id"],))
 
 
 def write_playlist(playlist_id: str, mp: Path):

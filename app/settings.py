@@ -14,6 +14,11 @@ DEFAULTS = {
     "default_template": "{albumartist}/{album}/{discprefix}{track:02} {title}",
     "default_playlist_dir": "Playlists",
     "compilation_label": "various",  # various ("Various Artists") | names ("A、B、他3名")
+    "backup_interval": "weekly",     # off | daily | weekly (only when something changed)
+    "backup_keep": 3,                # automatic backups to keep; ones made by hand stay
+    "backup_music": True,            # include the music of the mounted DAPs
+    "backup_art": False,             # include the artwork cache
+    "backup_level": "normal",        # fast | normal | max (zstd 3 / 9 / 19)
 }
 
 
@@ -35,6 +40,12 @@ def update(values: dict) -> dict:
             continue
         if k == "flac_level":
             v = max(0, min(8, int(v)))
+        elif k == "backup_keep":
+            v = max(1, min(100, int(v)))
+        elif k == "backup_interval" and v not in ("off", "daily", "weekly"):
+            continue
+        elif k == "backup_level" and v not in ("fast", "normal", "max"):
+            continue
         elif isinstance(DEFAULTS[k], bool):
             v = bool(v)
         else:

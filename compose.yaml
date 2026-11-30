@@ -11,11 +11,14 @@ services:
     # narrower setup with cap_add + device_cgroup_rules.
     privileged: true
     volumes:
-      - ./data:/data                 # library, artwork, database
+      - ./data:/data                 # index, artwork cache, tray
+      # Backups hold the DAPs' music too: put them on a disk with room,
+      # ideally not the one ./data is on.
+      - ./backups:/backups
       - /dev:/dev                    # hot-plugged USB disks and /dev/sr0
       - /run/udev:/run/udev:ro       # serial numbers / filesystem UUIDs via udev
     environment:
-      TZ: Asia/Tokyo
+      TZ: Asia/Tokyo                          # backup names and times
       # DAPDOCK_CD_DEVICE: /dev/sr0
       # DAPDOCK_MB_CONTACT: you@example.com   # sent to MusicBrainz in the User-Agent
       # DAPDOCK_OFFLINE: "1"                  # disable all online lookups
