@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS devices (
   playlist_paths TEXT NOT NULL DEFAULT 'relative',
   default_format TEXT NOT NULL DEFAULT 'keep',
   convert_uploads INTEGER NOT NULL DEFAULT 0,
+  max_rate INTEGER NOT NULL DEFAULT 0,
+  max_bits INTEGER NOT NULL DEFAULT 0,
   automount INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL, last_seen REAL, scanned_at REAL,
   usage_total INTEGER NOT NULL DEFAULT 0, usage_used INTEGER NOT NULL DEFAULT 0
@@ -102,6 +104,12 @@ CREATE INDEX IF NOT EXISTS stage_tracks_album ON stage_tracks(album_id, disc, tr
 """
 
 
+ADDED_COLUMNS = [
+    ("devices", "max_rate", "INTEGER NOT NULL DEFAULT 0"),
+    ("devices", "max_bits", "INTEGER NOT NULL DEFAULT 0"),
+]
+
+
 def _connect():
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
@@ -121,6 +129,11 @@ def init():
                     con.execute(f"DROP TABLE {name}")
             con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         con.executescript(SCHEMA)
+        # Columns added after a schema version shipped: add in place, keep the data.
+        for table, col, ddl in ADDED_COLUMNS:
+            cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}
+            if col not in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 def q(sql, args=()):

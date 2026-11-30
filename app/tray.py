@@ -197,8 +197,9 @@ def _commit(job, aid: str, device_id: str):
             job.progress(done / total, f"{i + 1}/{len(trs)}")
             src = file_of(t)
             spec, explicit = effective_format(a, t, dev)
-            if transcode.needed(spec, t["codec"], explicit):
-                src = transcode.convert(src, spec, work, t["bits"] or 16)
+            target = transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], ops.limits(dev))
+            if target != "keep":
+                src = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], ops.limits(dev))
             ext = src.suffix.lstrip(".").lower()
             tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
             tags.write(src, ops.flat_tags(a, t), art.read(t["art"]) if t["art"] else album_art, tt, dt)

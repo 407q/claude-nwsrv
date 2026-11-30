@@ -48,17 +48,42 @@ def normalize(spec: str, allow_auto=False) -> str:
     return f"{fmt}:{q}" if q else fmt
 
 
-def needed(spec: str, codec: str, explicit: bool) -> bool:
-    """Does a file with this codec have to be converted to reach `spec`?
-    Automatic conversion (device default) never re-encodes into the same
-    format; an explicit choice re-encodes lossy files (to change bitrate)."""
-    fmt, _ = parse(spec)
-    if fmt == "keep":
+def exceeds(rate: int, bits: int, limits: dict | None) -> bool:
+    """Is the file beyond what the device can play (sample rate / bit depth)?"""
+    if not limits:
         return False
-    same = CODEC_FORMAT.get((codec or "").upper()) == fmt
-    if not same:
-        return True
-    return explicit and not FORMATS[fmt]["lossless"]
+    return bool((limits.get("max_rate") and rate > limits["max_rate"]) or
+                (limits.get("max_bits") and bits > limits["max_bits"]))
+
+
+def resolve(spec: str, codec: str, explicit: bool, rate=0, bits=0, limits=None) -> str:
+    """The spec to actually encode to, or 'keep' when the file can go as it is.
+
+    - An explicit choice re-encodes lossy files of the same format (to change bitrate).
+    - Automatic conversion (device default) never re-encodes into the same format,
+      and never turns a lossy file into a lossless one (bigger, not better).
+    - Whatever was chosen, a file beyond the device's limits is brought within
+      them; "keep" then means "same format, lower rate/depth"."""
+    fmt, _ = parse(spec)
+    src = CODEC_FORMAT.get((codec or "").upper())
+    if fmt not in ("keep", "auto"):
+        same = src == fmt
+        lossy_to_lossless = src and not FORMATS[src]["lossless"] and FORMATS[fmt]["lossless"]
+        if not same and not (lossy_to_lossless and not explicit):
+            return normalize(spec)
+        if same and explicit and not FORMATS[fmt]["lossless"]:
+            return normalize(spec)
+    if exceeds(rate, bits, limits):
+        if fmt not in ("keep", "auto") and (src == fmt or not src):
+            return normalize(spec)
+        if src in ("flac", "wav"):
+            return "flac:8" if src == "flac" else "wav"
+        return normalize(spec) if fmt not in ("keep", "auto") else "keep"
+    return "keep"
+
+
+def needed(spec: str, codec: str, explicit: bool, rate=0, bits=0, limits=None) -> bool:
+    return resolve(spec, codec, explicit, rate, bits, limits) != "keep"
 
 
 def ext_for(spec: str, fallback: str) -> str:
@@ -66,16 +91,27 @@ def ext_for(spec: str, fallback: str) -> str:
     return FORMATS[fmt]["ext"] if fmt in FORMATS else fallback
 
 
-def convert(src: Path, spec: str, out_dir: Path, bits: int = 16) -> Path:
-    """Encode `src` into `out_dir`. Tags and artwork are written afterwards
-    by the caller, so the stream is all that is carried over."""
+def convert(src: Path, spec: str, out_dir: Path, bits: int = 16, rate: int = 0, limits: dict | None = None) -> Path:
+    """Encode `src` into `out_dir`, within the device's limits. Tags and
+    artwork are written afterwards by the caller, so only the stream is carried over."""
     fmt, q = parse(spec)
     out = out_dir / f"{src.stem}.{FORMATS[fmt]['ext']}"
     args = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", "-map_metadata", "-1"]
+    limits = limits or {}
+    max_rate, max_bits = limits.get("max_rate") or 0, limits.get("max_bits") or 0
+    if max_rate and rate > max_rate:
+        # Stay in the same family when possible: 88.2k → 44.1k, 96k → 48k.
+        target = 44100 if rate % 44100 == 0 and max_rate >= 44100 else max_rate
+        args += ["-ar", str(target)]
+    out_bits = min(bits or 16, max_bits) if max_bits else (bits or 16)
+    if out_bits < (bits or 16):
+        args += ["-af", "aresample=dither_method=triangular"]
     if fmt == "flac":
         args += ["-c:a", "flac", "-compression_level", q]
+        if out_bits <= 16:
+            args += ["-sample_fmt", "s16"]
     elif fmt == "wav":
-        args += ["-c:a", "pcm_s24le" if bits > 16 else "pcm_s16le"]
+        args += ["-c:a", "pcm_s24le" if out_bits > 16 else "pcm_s16le"]
     elif fmt == "mp3":
         args += ["-c:a", "libmp3lame"] + (["-q:a", "0"] if q == "v0" else ["-b:a", f"{q}k"])
     elif fmt == "aac":

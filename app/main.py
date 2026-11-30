@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import art, cd, db, devices, index, jobs, online, ops, paths, settings, transcode, tray
+from . import art, cd, db, devices, index, jobs, online, ops, paths, presets, settings, transcode, tray
 from .config import DATA_DIR, STAGING_DIR, WEB_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -73,7 +73,8 @@ def patch_settings(body: dict = Body(...)):
 # ------------------------------------------------------------------ devices
 
 DEVICE_FIELDS = {"nickname", "color", "music_root", "path_template", "automount", "default_format",
-                 "convert_uploads", "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths"}
+                 "convert_uploads", "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths",
+                 "max_rate", "max_bits"}
 PLAYLIST_FORMAT = {"playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths"}
 CHOICES = {"playlist_sep": ("/", "\\"), "playlist_ext": ("m3u8", "m3u"),
            "playlist_enc": ("utf-8", "utf-8-sig", "cp932"), "playlist_paths": ("relative", "absolute")}
@@ -92,6 +93,12 @@ def _clean_device(body: dict) -> dict:
             del body[k]
     if "default_format" in body:
         body["default_format"] = transcode.normalize(body["default_format"])
+    for k in ("max_rate", "max_bits"):
+        if k in body:
+            try:
+                body[k] = max(0, int(body[k] or 0))
+            except (TypeError, ValueError):
+                del body[k]
     return body
 
 
@@ -123,6 +130,12 @@ def reorganize(device_id: str):
 @app.get("/api/formats")
 def formats():
     return transcode.catalog()
+
+
+@app.get("/api/presets")
+def preset(vendor: str = "", model: str = ""):
+    """Recommended first settings for a known model (or null)."""
+    return presets.match(vendor, model)
 
 
 @app.delete("/api/devices/{device_id}")
@@ -377,7 +390,8 @@ def transfer(body: dict = Body(...)):
         raise HTTPException(400, "from/to")
     ops.mountpoint(src)
     ops.mountpoint(dst)
-    return ops.submit_transfer(src, dst, body.get("albums") or [], body.get("tracks") or [], body.get("playlists") or [])
+    return ops.submit_transfer(src, dst, body.get("albums") or [], body.get("tracks") or [], body.get("playlists") or [],
+                               bool(body.get("convert")))
 
 
 # ------------------------------------------------------------------ tray (upload staging)

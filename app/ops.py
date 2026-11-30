@@ -208,22 +208,26 @@ def convert(job, track_ids: list[str], spec: str):
         return {}
     dev_id = db.one("SELECT device_id FROM tracks WHERE id = ?", (track_ids[0],))["device_id"]
     mp = mountpoint(dev_id)
+    lim = limits(db.one("SELECT * FROM devices WHERE id = ?", (dev_id,)))
     work = Path(tempfile.mkdtemp(prefix="conv-", dir=DATA_DIR))
     changed = []
     try:
         for i, tid in enumerate(track_ids):
             job.progress(i / len(track_ids), f"{i + 1}/{len(track_ids)}")
             t = db.one("SELECT * FROM tracks WHERE id = ?", (tid,))
-            if not t or not transcode.needed(spec, t["codec"], explicit=True):
+            if not t:
+                continue
+            target = transcode.resolve(spec, t["codec"], True, t["sample_rate"], t["bits"], lim)
+            if target == "keep":
                 continue
             a = album(t["album_id"])
             src = mp / t["path"]
-            out = transcode.convert(src, spec, work, t["bits"] or 16)
+            out = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], lim)
             dt = max(x["disc"] for x in a["tracks"])
             tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
             own = bool(t["art"]) and t["art"] != a["art"]
             tags.write(out, flat_tags(a, t), art.read(t["art"] if own else a["art"]), tt, dt)
-            new_rel = posixpath.splitext(t["path"])[0] + "." + transcode.ext_for(spec, "")
+            new_rel = posixpath.splitext(t["path"])[0] + "." + transcode.ext_for(target, "")
             new_rel = paths.unique(new_rel, lambda r: r.lower() != t["path"].lower() and (mp / r).exists())
             copy_file(out, mp / new_rel)
             out.unlink(missing_ok=True)
@@ -463,7 +467,11 @@ def _match_key(albumartist: str, album_title: str, t: dict):
     return (albumartist.strip().casefold(), album_title.strip().casefold(), t["disc"], t["track"], t["title"].strip().casefold())
 
 
-def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=()):
+def limits(dev: dict) -> dict:
+    return {"max_rate": dev.get("max_rate") or 0, "max_bits": dev.get("max_bits") or 0}
+
+
+def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(), convert_to_default=False):
     """Copy albums / tracks / playlists from one DAP to another. Tracks the
     target already has (same album, disc, number and title) are not copied
     again; playlists are recreated on the target pointing at its own files."""
@@ -503,17 +511,32 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
         job.progress(done / total)
 
     touched = set()
+    lim = limits(dev_d)
+    spec = dev_d["default_format"] if convert_to_default else "keep"
+    work = Path(tempfile.mkdtemp(prefix="xfer-", dir=DATA_DIR))
     for i, r in enumerate(todo):
         job.progress(done / total, f"{i + 1}/{len(todo)}")
         if r["album_id"] not in path_albums:
             path_albums[r["album_id"]] = album_for_paths(db.one("SELECT * FROM albums WHERE id = ?", (r["album_id"],)))
         a = path_albums[r["album_id"]]
-        ext = posixpath.splitext(r["path"])[1].lstrip(".").lower()
+        source = mps / r["path"]
+        # Convert to the target's default if asked; always fit the target's playback limits.
+        target = transcode.resolve(spec, r["codec"], False, r["sample_rate"], r["bits"], lim)
+        if target != "keep":
+            source = transcode.convert(source, target, work, r["bits"] or 16, r["sample_rate"], lim)
+            src_album = {"title": r["atitle"], "albumartist": r["albumartist"], "year": r["year"], "genre": r["genre"]}
+            tt = db.one("SELECT COUNT(*) AS n FROM tracks WHERE album_id = ? AND disc = ?", (r["album_id"], r["disc"]))["n"]
+            tags.write(source, flat_tags(src_album, r), art.read(r["art"] or r["aart"]), tt, disctotals[r["album_id"]])
+        ext = source.suffix.lstrip(".").lower()
         rel = paths.unique(paths.render(dev_d, a, r, ext, disctotals[r["album_id"]]), lambda x: (mpd / x).exists())
-        copy_file(mps / r["path"], mpd / rel, tick)
+        copy_file(source, mpd / rel, tick if target == "keep" else None)
+        if target != "keep":
+            tick(r["size"])
+            source.unlink(missing_ok=True)
         tid = index.index_file(dst, mpd, rel)
         mapping[r["id"]] = tid
         touched.add(db.one("SELECT album_id FROM tracks WHERE id = ?", (tid,))["album_id"])
+    shutil.rmtree(work, ignore_errors=True)
     index.finalize_albums(dst, mpd, touched)
     for aid in touched:
         a = db.one("SELECT * FROM albums WHERE id = ?", (aid,))
@@ -539,7 +562,7 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
     return {"copied": len(todo), "skipped": len(rows) - len(todo)}
 
 
-def submit_transfer(src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=()):
+def submit_transfer(src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(), convert_to_default=False):
     title = ""
     if album_ids:
         a = db.one("SELECT title FROM albums WHERE id = ?", (album_ids[0],))
@@ -550,5 +573,5 @@ def submit_transfer(src: str, dst: str, album_ids=(), track_ids=(), playlist_ids
     n = len(album_ids) + len(playlist_ids) + len(track_ids)
     if n > 1:
         title = f"{title} +{n - 1}"
-    return jobs.submit(dst, "transfer", lambda j: transfer(j, src, dst, album_ids, track_ids, playlist_ids),
+    return jobs.submit(dst, "transfer", lambda j: transfer(j, src, dst, album_ids, track_ids, playlist_ids, convert_to_default),
                        device_id=dst, source_id=src, title=title)

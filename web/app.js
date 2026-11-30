@@ -482,7 +482,15 @@ function startSetup(key) {
   const st = S.settings || {};
   S.setup = { key, nickname: c.model || c.label || 'DAP', color: registeredCount() % 8, default_format: 'keep', convert_uploads: false,
     music_root: st.default_root || 'Music', path_template: st.default_template || '{albumartist}/{album}/{discprefix}{track:02} {title}',
-    playlist_dir: st.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/' };
+    playlist_dir: st.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/',
+    max_rate: 0, max_bits: 0, preset: null };
+  // Known model: start from what it needs (app/presets.py).
+  fetch(`/api/presets?vendor=${encodeURIComponent(c.vendor || '')}&model=${encodeURIComponent(c.model || '')}`)
+    .then((r) => r.json()).then((p) => {
+      if (!p || S.setup?.key !== key) return;
+      Object.assign(S.setup, p.fields, { preset: p.label });
+      renderSetup(true);
+    }).catch(() => {});
 }
 const registeredCount = () => S.devices.filter((d) => d.registered).length;
 
@@ -503,7 +511,8 @@ function renderSetup(force) {
         h('div', { class: 'dhead', vars: { '--c': `var(--d${s.color})` } },
           h('span', { class: 'big dot', vars: { '--c': `var(--d${s.color})` } }),
           h('div', {}, name, h('div', { class: 'sub' }, [c.vendor, c.model].filter(Boolean).join(' '),
-            h('span', { class: 'faint num' }, `  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`)))),
+            h('span', { class: 'faint num' }, `  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`),
+            s.preset ? h('span', { class: 'tag', style: 'margin-left:8px', title: 'この機種に合わせた初期値' }, ic('check'), ` ${s.preset}`) : null))),
         h('div', { class: 'section swatches' }, Array.from({ length: 8 }, (_, i) =>
           h('button', { class: 'sw', vars: { '--c': `var(--d${i})` }, 'aria-pressed': String(s.color === i), 'aria-label': `色 ${i + 1}`,
             onclick: () => { s.color = i; s.nickname = name.value; repaint(); } })))),
@@ -526,7 +535,10 @@ function formatSection(d, set) {
     line('書き込むときの形式', d.default_format === 'keep' ? '元のファイルのまま書き込みます' : '変換は下のスイッチがオンのとき、または個別に選んだときに行います',
       h('button', { class: `fmt${d.default_format !== 'keep' ? ' set' : ''}`, style: 'height:30px;font-size:13px;padding:0 10px', onclick: (e) => formatMenu(e.currentTarget, d.default_format, (v) => set('default_format', v)) },
         fmtLabel(d.default_format), ic('updown'))),
-    line('アップロードしたファイルを既定でこの形式に変換', 'トレイと CD から書き込むときに適用します', switchEl(d.convert_uploads, (v) => set('convert_uploads', v))));
+    line('アップロードしたファイルを既定でこの形式に変換', 'トレイと CD から書き込むときに適用します', switchEl(d.convert_uploads, (v) => set('convert_uploads', v))),
+    line('再生できる上限', null, h('div', { class: 'row-inline', style: 'gap:6px' },
+      seg([[0, 'なし'], [44100, '44.1'], [48000, '48'], [96000, '96'], [192000, '192']], d.max_rate || 0, (v) => set('max_rate', v), 'kHz'),
+      seg([[0, 'なし'], [16, '16'], [24, '24']], d.max_bits || 0, (v) => set('max_bits', v), 'bit'))));
 }
 
 function pathSection(d, set, deviceId) {
@@ -850,11 +862,40 @@ function transferMenu(anchor, what) {
     if (!others.length) { pop.append(h('div', { class: 'row', style: { color: 'var(--fg-faint)' } }, h('span'), 'ほかの DAP が接続されていません')); return; }
     pop.append(others.map((d) => popRow(h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), d.nickname,
       h('span', { class: 'aux num' }, d.mounted && d.usage ? gb(d.usage.free) : '未マウント'),
-      async () => {
-        await api('POST', '/transfer', { from: S.dev, to: d.id, ...what });
-        toast(`→ ${d.nickname}`); S.sel.clear(); renderAll(); syncState();
-      }, { disabled: !d.mounted })));
+      () => transferDialog(d, what), { disabled: !d.mounted })));
   }, { up: anchor.closest('.actionbar') != null, width: 260 });
+}
+
+async function doTransfer(d, what, convert) {
+  await api('POST', '/transfer', { from: S.dev, to: d.id, ...what, convert });
+  toast(`→ ${d.nickname}`); S.sel.clear(); renderAll(); syncState();
+}
+
+/* Two answers, two big buttons (§12). When the target keeps files as they are,
+   both answers are the same, so there is nothing to ask. */
+function transferDialog(d, what) {
+  if (!d.default_format || d.default_format === 'keep') return doTransfer(d, what, false);
+  const src = cur();
+  const n = (what.albums || what.tracks || what.playlists || []).length;
+  const unit = what.albums ? 'アルバム' : what.tracks ? '曲' : 'プレイリスト';
+  const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const pick = (convert) => { close(); doTransfer(d, what, convert); };
+  const first = h('button', { class: 'opt', onclick: () => pick(true) }, ic('wave'), h('span', {}, `${fmtLabel(d.default_format)} に変換`));
+  const dlg = h('div', { class: 'dialog-wrap', onclick: (e) => { if (e.target === dlg) close(); } },
+    h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '転送' },
+      h('div', { class: 'route' },
+        h('span', { class: dotCls(src), vars: { '--c': devColor(src) } }), h('span', {}, src?.nickname),
+        ic('right'),
+        h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), h('span', {}, d.nickname),
+        h('span', { class: 'n num' }, `${n} ${unit}`)),
+      first,
+      h('button', { class: 'opt', onclick: () => pick(false) }, ic('send'), h('span', {}, 'そのままの形式で送る'))));
+  // The dialog speaks for the target: its colour, not the current DAP's.
+  dlg.style.setProperty('--accent', `var(--a${d.color % 8})`);
+  document.body.append(dlg);
+  document.addEventListener('keydown', onKey, true);
+  first.focus();
 }
 
 function playlistMenu(anchor, what) {

@@ -334,7 +334,8 @@ def register(key: str, fields: dict | None = None) -> str:
           cfg["default_playlist_dir"], db.now(), db.now()))
     if fields:
         allowed = {"color", "music_root", "path_template", "default_format", "convert_uploads",
-                   "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths", "automount"}
+                   "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths", "automount",
+                   "max_rate", "max_bits"}
         db.update("devices", dev_id, {k: v2 for k, v2 in fields.items() if k in allowed}, allowed)
     _user_unmounted.discard(key)
     scan()
