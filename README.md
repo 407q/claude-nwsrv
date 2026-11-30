@@ -256,3 +256,17 @@ npm run dev        # http://localhost:5173 （/api は :8080 へ転送）
 
 `DAPDOCK_FAKE_DEVICES` に渡したディレクトリに `.fake-device.json`
 （`{"vendor": "Sony", "model": "NW-S310", "label": "WALKMAN"}`）を置くと、その名前で現れます。
+
+### テスト
+
+```sh
+scripts/smoke.sh
+```
+
+使い捨てのデータディレクトリと仮想 DAP 2 台でサーバーを起動し、`demo_seed.py` でモックデータを入れてから
+`scripts/smoke_check.py` で結果を確かめます（DAP への書き込み、コンピレーション、トレイ、プレイリスト、
+あいまい検索、音楽ファイル込みのバックアップ）。ffmpeg と `requirements.txt` のパッケージが要ります。
+
+GitHub Actions では、PR ごとに `.github/workflows/test.yml` が走ります。Web UI の型チェックとビルド、
+このスモークテスト、Docker イメージのビルドと起動確認の 3 つです。
+`main` への push では同じテストが通ってから、イメージが ghcr.io に公開されます（`image.yml`）。
