@@ -1,6 +1,6 @@
 """Backups: everything DapDock knows, and the music on the DAPs.
 
-A backup is one zip. The settings, every registered DAP with its settings and
+A backup is one .tar.zst archive (tar, compressed with Zstandard). The settings, every registered DAP with its settings and
 each DAP's index (albums, tracks with their tags and paths, playlists) are
 small JSON files. The music of every DAP that is mounted when the backup is
 made goes in with its folder structure as it is on the DAP:
@@ -12,8 +12,14 @@ made goes in with its folder structure as it is on the DAP:
     files/<DAP name>/...    the DAP's music, playlists, covers and lyrics, as they are
     art/<key>.jpg           only when artwork is included
 
-Audio is stored without recompression (it is compressed already), so making a
-backup is about as fast as copying the files, and the zip opens anywhere.
+Zstandard runs with long-distance matching on all cores, at the level chosen
+in the settings (fast / normal / max):
+JSON, WAV and other uncompressed data shrink a lot, while FLAC/MP3/AAC, which
+are compressed already, gain only a few percent in any format. A copy of the manifest sits next to
+each archive (<name>.json) so listing does not have to open archives.
+
+Archives live in their own directory (DAPDOCK_BACKUP_DIR), apart from
+DAPDOCK_DATA, so they can sit on another disk and survive losing the data.
 
 Restoring brings back the registrations, settings and indexes, and copies the
 music each mounted DAP no longer has back onto it (adding only, never
@@ -27,10 +33,14 @@ import os
 import re
 import shutil
 import threading
+import tarfile
 import time
-import zipfile
+from contextlib import contextmanager
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
+
+import zstandard
 
 from . import art, db, devices, index, jobs, paths, settings, tags
 from .config import BACKUP_DIR
@@ -38,7 +48,9 @@ from .config import BACKUP_DIR
 log = logging.getLogger("dapdock.backup")
 
 FORMAT = 1
-NAME = re.compile(r"^dapdock-\d{8}-\d{6}(-[a-z]+)?\.zip$")
+EXT = ".tar.zst"
+NAME = re.compile(r"^dapdock-\d{8}-\d{6}(-[a-z]+)?\.tar\.zst$")
+WINDOW_LOG = 27                    # 128 MB: what `zstd -d` accepts without --long
 # Change on their own all the time; kept in the backup, left out of the fingerprint.
 VOLATILE = {"last_seen", "usage_total", "usage_used", "scanned_at"}
 INTERVALS = {"daily": 86400, "weekly": 7 * 86400}
@@ -48,6 +60,51 @@ EXTRA_EXT = {"lrc", "txt", "cue"}     # lyrics and cue sheets next to the music
 
 class BackupError(Exception):
     pass
+
+
+# zstd levels behind the three choices in the settings. Measured on mixed audio
+# (4 cores): 3 ≈ 540 MB/s, 9 ≈ 125 MB/s, 19 ≈ 3 MB/s; 9 is within ~1 % of 12-15
+# in size at 3-12x their speed. 19 is for a library that rarely changes.
+LEVELS = {"fast": 3, "normal": 9, "max": 19}
+
+
+def _compressor() -> zstandard.ZstdCompressor:
+    params = zstandard.ZstdCompressionParameters.from_level(
+        LEVELS.get(settings.get("backup_level"), 9), threads=-1, enable_ldm=True, window_log=WINDOW_LOG, write_checksum=True)
+    return zstandard.ZstdCompressor(compression_params=params)
+
+
+@contextmanager
+def _reader(p: Path):
+    """The archive as a stream of tar members (tar + zstd has no index: read in order)."""
+    with open(p, "rb") as fh, zstandard.ZstdDecompressor(max_window_size=1 << WINDOW_LOG).stream_reader(fh) as zr, \
+            tarfile.open(fileobj=zr, mode="r|") as tar:
+        yield tar
+
+
+def _owner(ti: tarfile.TarInfo) -> tarfile.TarInfo:
+    ti.uid = ti.gid = 0
+    ti.uname = ti.gname = ""
+    return ti
+
+
+def _add_bytes(tar: tarfile.TarFile, name: str, data: bytes, mtime: float):
+    ti = tarfile.TarInfo(name)
+    ti.size, ti.mtime, ti.mode = len(data), int(mtime), 0o644
+    tar.addfile(ti, BytesIO(data))
+
+
+def _read_manifest(p: Path) -> dict:
+    """The manifest is always the archive's first member, so this reads only its head."""
+    with _reader(p) as tar:
+        m = tar.next()
+        if m is None or m.name != "manifest.json":
+            raise BackupError("DapDock のバックアップではありません")
+        return json.loads(tar.extractfile(m).read())
+
+
+def _sidecar(p: Path) -> Path:
+    return p.with_name(p.name + ".json")
 
 
 def _dump(obj) -> bytes:
@@ -111,7 +168,7 @@ def _music_files(mp: Path) -> list[tuple[Path, str, int]]:
 
 
 def _folder_names(devs: list[dict]) -> dict[str, str]:
-    """Each DAP's folder in the zip, named so a person unpacking it knows which is which."""
+    """Each DAP's folder in the archive, named so a person unpacking it knows which is which."""
     names, used = {}, set()
     for d in devs:
         base = paths.safe_segment(d["nickname"] or d["model"] or "DAP") or "DAP"
@@ -136,11 +193,11 @@ def _fingerprint(snap: dict, music_ids: list[str], include_art: bool) -> str:
 
 def _new_name(kind: str) -> str:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    name = f"dapdock-{stamp}{'-' + kind if kind else ''}.zip"
+    name = f"dapdock-{stamp}{'-' + kind if kind else ''}{EXT}"
     while (BACKUP_DIR / name).exists() or (BACKUP_DIR / f".{name}.part").exists():   # two in the same second
         time.sleep(1)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        name = f"dapdock-{stamp}{'-' + kind if kind else ''}.zip"
+        name = f"dapdock-{stamp}{'-' + kind if kind else ''}{EXT}"
     return name
 
 
@@ -184,25 +241,28 @@ def create(include_art: bool | None = None, include_music: bool | None = None, k
     tmp = BACKUP_DIR / f".{name}.part"
     done = 0
     try:
-        # strict_timestamps=False: files dated before 1980 (common on FAT players) are allowed.
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9, strict_timestamps=False) as z:
-            z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
+        now = time.time()
+        # PAX tar: long and non-ASCII (Japanese) paths and file times are kept exactly.
+        with open(tmp, "wb") as fh, _compressor().stream_writer(fh) as zw, \
+                tarfile.open(fileobj=zw, mode="w|", format=tarfile.PAX_FORMAT) as tar:
+            _add_bytes(tar, "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode(), now)
             for n, doc in snap["docs"].items():
-                z.writestr(n, _dump(doc))
+                _add_bytes(tar, n, _dump(doc), now)
             for k in keys:
-                z.write(art.path(k), f"art/{k}.jpg", compress_type=zipfile.ZIP_STORED)
+                tar.add(art.path(k), f"art/{k}.jpg", recursive=False, filter=_owner)
             for dev_id, files in music.items():
                 # Nothing else writes to this DAP while its files are being read.
                 with jobs.lane_lock(dev_id):
                     for full, rel, sz in files:
                         try:
-                            z.write(full, f"files/{folders[dev_id]}/{rel}", compress_type=zipfile.ZIP_STORED)
+                            tar.add(full, f"files/{folders[dev_id]}/{rel}", recursive=False, filter=_owner)
                         except FileNotFoundError:
                             continue          # removed since the walk
                         done += sz
                         if job:
                             job.progress(done / max(1, total), f"{done / 1e9:.1f} / {total / 1e9:.1f} GB")
         tmp.rename(BACKUP_DIR / name)
+        _sidecar(BACKUP_DIR / name).write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     finally:
         tmp.unlink(missing_ok=True)
     db.bump()
@@ -222,11 +282,15 @@ def submit_create(kind: str = "", include_art=None, include_music=None):
 
 
 def info(p: Path) -> dict:
+    side = _sidecar(p)
     try:
-        with zipfile.ZipFile(p) as z:
-            m = json.loads(z.read("manifest.json"))
-    except Exception:
-        m = {}
+        m = json.loads(side.read_text())
+    except (OSError, ValueError):
+        try:                              # no copy next to it yet (e.g. put there by hand)
+            m = _read_manifest(p)
+            side.write_text(json.dumps(m, ensure_ascii=False, indent=1))
+        except Exception:
+            m = {}
     return {"name": p.name, "size": p.stat().st_size, "created": m.get("created") or p.stat().st_mtime,
             "kind": m.get("kind", "manual"), "devices": m.get("devices", []), "art": m.get("art", 0),
             "fingerprint": m.get("fingerprint", ""), "valid": m.get("format", 0) in range(1, FORMAT + 1),
@@ -234,7 +298,7 @@ def info(p: Path) -> dict:
 
 
 def listing() -> list[dict]:
-    out = [info(p) for p in BACKUP_DIR.glob("dapdock-*.zip") if NAME.match(p.name)]
+    out = [info(p) for p in BACKUP_DIR.glob(f"dapdock-*{EXT}") if NAME.match(p.name)]
     return sorted(out, key=lambda b: -b["created"])
 
 
@@ -245,7 +309,9 @@ def file(name: str) -> Path:
 
 
 def delete(name: str):
-    file(name).unlink()
+    p = file(name)
+    p.unlink()
+    _sidecar(p).unlink(missing_ok=True)
     db.bump()
 
 
@@ -254,6 +320,7 @@ def prune(keep: int):
     autos = [b for b in listing() if b["kind"] in ("auto", "restore")]
     for b in autos[max(1, keep):]:
         (BACKUP_DIR / b["name"]).unlink(missing_ok=True)
+        _sidecar(BACKUP_DIR / b["name"]).unlink(missing_ok=True)
 
 
 def save_upload(fileobj, filename: str) -> str:
@@ -264,17 +331,17 @@ def save_upload(fileobj, filename: str) -> str:
         with open(tmp, "wb") as o:
             shutil.copyfileobj(fileobj, o, 1 << 20)
         try:
-            with zipfile.ZipFile(tmp) as z:
-                m = json.loads(z.read("manifest.json"))
+            m = _read_manifest(tmp)
         except Exception:
             raise BackupError("DapDock のバックアップではありません")
         if m.get("app") != "DapDock" or m.get("format", 0) not in range(1, FORMAT + 1):
             raise BackupError("このバージョンでは読めないバックアップです")
         stamp = datetime.fromtimestamp(m.get("created") or time.time()).strftime("%Y%m%d-%H%M%S")
-        name = f"dapdock-{stamp}{'-' + m['kind'] if m.get('kind') in ('auto', 'restore') else ''}.zip"
+        name = f"dapdock-{stamp}{'-' + m['kind'] if m.get('kind') in ('auto', 'restore') else ''}{EXT}"
         if (BACKUP_DIR / name).exists():
             return name                       # the same backup is already here
         tmp.rename(BACKUP_DIR / name)
+        _sidecar(BACKUP_DIR / name).write_text(json.dumps(m, ensure_ascii=False, indent=1))
     finally:
         tmp.unlink(missing_ok=True)
     db.bump()
@@ -297,18 +364,27 @@ def restore(name: str) -> dict:
     p = file(name)
     if jobs.active():
         raise BackupError("処理中のジョブが終わってから戻してください")
-    with zipfile.ZipFile(p) as z:
-        m = json.loads(z.read("manifest.json"))
-        if m.get("format", 0) not in range(1, FORMAT + 1):
-            raise BackupError("このバージョンでは読めないバックアップです")
-        sets = json.loads(z.read("settings.json"))
-        devs = json.loads(z.read("devices.json"))
-        libs = {d["id"]: json.loads(z.read(f"library/{d['id']}.json")) for d in devs}
-        arts = [n for n in z.namelist() if n.startswith("art/") and n.endswith(".jpg")]
-        for n in arts:
-            key = Path(n).stem
-            if key.isalnum() and not art.path(key).exists():
-                art.restore(key, z.read(n))
+    # The JSON and the artwork come before the music: stop reading at the first music file.
+    docs: dict = {}
+    with _reader(p) as tar:
+        for mem in tar:
+            if mem.name.startswith("files/"):
+                break
+            if not mem.isfile():
+                continue
+            data = tar.extractfile(mem).read()
+            if mem.name.startswith("art/") and mem.name.endswith(".jpg"):
+                key = Path(mem.name).stem
+                if key.isalnum() and not art.path(key).exists():
+                    art.restore(key, data)
+            elif mem.name.endswith(".json"):
+                docs[mem.name] = json.loads(data)
+    m = docs.get("manifest.json") or {}
+    if m.get("format", 0) not in range(1, FORMAT + 1):
+        raise BackupError("このバージョンでは読めないバックアップです")
+    sets = docs["settings.json"]
+    devs = docs["devices.json"]
+    libs = {d["id"]: docs[f"library/{d['id']}.json"] for d in devs}
     # The safety copy only needs what a restore replaces: no music (a restore never deletes files).
     safety = create(include_art=False, include_music=False, kind="restore")
     cols = {t: db.columns(t) for t in ("devices", *LIBRARY_TABLES)}
@@ -362,28 +438,32 @@ def write_back(job, name: str, source_id: str, target_id: str) -> dict:
     mp = devices.mountpoint(target_id)
     if not mp:
         raise BackupError("書き戻す DAP がマウントされていません")
-    with zipfile.ZipFile(file(name)) as z:
-        m = json.loads(z.read("manifest.json"))
-        folder = next((d.get("folder") for d in m.get("devices", []) if d["id"] == source_id), None)
-        if not folder:
-            raise BackupError("このバックアップにはその DAP の音楽が入っていません")
-        entries = [i for i in z.infolist() if i.filename.startswith(folder) and not i.is_dir()]
-        total = sum(i.file_size for i in entries) or 1
-        done = copied = 0
-        for i in entries:
-            rel = _safe_rel(i.filename[len(folder):])
-            done += i.file_size
+    p = file(name)
+    src = next((d for d in info(p)["devices"] if d["id"] == source_id), None)
+    folder = src and src.get("folder")
+    if not folder:
+        raise BackupError("このバックアップにはその DAP の音楽が入っていません")
+    total = src.get("bytes") or 1
+    done = copied = 0
+    # One pass through the archive; only this DAP's files are written, and only missing ones.
+    with _reader(p) as tar:
+        for mem in tar:
+            if not mem.isfile() or not mem.name.startswith(folder):
+                continue
+            done += mem.size
+            rel = _safe_rel(mem.name[len(folder):])
             if not rel:
                 continue
             dst = mp / rel
             if not dst.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 part = dst.with_name(dst.name + ".part")
-                with z.open(i) as src, open(part, "wb") as o:
-                    shutil.copyfileobj(src, o, 1 << 20)
+                with tar.extractfile(mem) as data, open(part, "wb") as o:
+                    shutil.copyfileobj(data, o, 1 << 20)
+                os.utime(part, (mem.mtime, mem.mtime))     # the file's own time, as it was on the DAP
                 os.replace(part, dst)
                 copied += 1
-            job.progress(done / total * 0.9, f"{copied} / {len(entries)}")
+            job.progress(min(0.9, done / total * 0.9), f"{copied} · {done / 1e9:.1f} / {total / 1e9:.1f} GB")
     index.scan(target_id, mp, None)
     return {"copied": copied}
 

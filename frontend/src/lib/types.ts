@@ -154,7 +154,9 @@ export interface Settings {
   backup_keep: number;
   backup_music: boolean;
   backup_art: boolean;
-  _info: { data_dir: string; free: number; tray_bytes: number; cd_drive: boolean; version: string; art_bytes: number; music_bytes: number };
+  backup_level: 'fast' | 'normal' | 'max';
+  _info: { data_dir: string; free: number; tray_bytes: number; cd_drive: boolean; version: string; art_bytes: number; music_bytes: number;
+    backup_dir: string; backup_free: number };
 }
 
 export type Formats = Record<string, { label: string; lossless: boolean; q: string[] }>;

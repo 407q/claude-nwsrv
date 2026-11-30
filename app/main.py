@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import art, backup, cd, db, devices, index, jobs, online, ops, paths, search, settings, transcode, tray
-from .config import DATA_DIR, STAGING_DIR, WEB_DIR
+from .config import BACKUP_DIR, DATA_DIR, STAGING_DIR, WEB_DIR
 
 VERSION = "0.3"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -64,7 +64,8 @@ def get_settings():
     tray_bytes = sum(p.stat().st_size for p in STAGING_DIR.rglob("*") if p.is_file())
     return {**data, "_info": {"data_dir": str(DATA_DIR), "free": usage.free, "tray_bytes": tray_bytes,
                               "cd_drive": cd.drive_present(), "version": VERSION,
-                              "art_bytes": backup.art_bytes(), "music_bytes": backup.music_bytes()}}
+                              "art_bytes": backup.art_bytes(), "music_bytes": backup.music_bytes(),
+                              "backup_dir": str(BACKUP_DIR), "backup_free": shutil.disk_usage(BACKUP_DIR).free}}
 
 
 @app.patch("/api/settings")
@@ -538,7 +539,7 @@ def backups_download(name: str):
         p = backup.file(name)
     except FileNotFoundError:
         _404()
-    return FileResponse(p, media_type="application/zip", filename=name)
+    return FileResponse(p, media_type="application/zstd", filename=name)
 
 
 @app.delete("/api/backups/{name}")

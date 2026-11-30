@@ -106,10 +106,13 @@ function BackupSection({ s }: { s: Settings }) {
       <Line label="ジャケットも含める" hint={<span className="num">+{gb(s._info.art_bytes)}</span>}>
         <Switch on={s.backup_art} onChange={(v) => setSetting('backup_art', v)} />
       </Line>
+      <Line label="圧縮">
+        <Seg options={[['fast', '速い'], ['normal', '標準'], ['max', '最大']]} value={s.backup_level} onPick={(v) => setSetting('backup_level', v)} />
+      </Line>
       <div className="backup-acts">
         <button className="btn outline" disabled={!!job} onClick={() => api('POST', '/backups', {}).then(syncState)}><Icon name="plus" />今すぐ作る</button>
         <button className="btn outline" onClick={() => file.current?.click()}><Icon name="upload" />ファイルを読み込む</button>
-        <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={async (e) => {
+        <input ref={file} type="file" accept=".zst,application/zstd" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
           if (!f) return;
@@ -155,8 +158,8 @@ function BackupSection({ s }: { s: Settings }) {
         })}</div>
       ) : null}
       <div className="stat" style={{ marginTop: 10 }}>
-        <div>保存先 <b>{s._info.data_dir}/backups</b></div>
-        <div>空き容量 <b>{gb(s._info.free)}</b></div>
+        <div>保存先 <b>{s._info.backup_dir}</b></div>
+        <div>空き容量 <b>{gb(s._info.backup_free)}</b></div>
       </div>
     </div>
   );
