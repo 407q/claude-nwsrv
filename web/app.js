@@ -171,7 +171,7 @@ function formatMenu(anchor, current, onpick, { auto = null, keep = true } = {}) 
     const draw = (open) => {
       pop.replaceChildren();
       if (auto) pop.append(popRow(current === 'auto' ? ic('check') : null, '既定', h('span', { class: 'note' }, auto), () => onpick('auto')));
-      if (keep) pop.append(popRow(current === 'keep' ? ic('check') : null, 'そのまま', h('span', { class: 'note' }, '変換しない'), () => onpick('keep')));
+      if (keep) pop.append(popRow(current === 'keep' ? ic('check') : null, 'そのまま', null, () => onpick('keep')));
       if (auto || keep) pop.append(h('div', { class: 'sep' }));
       for (const [f, info] of Object.entries(cat)) {
         const on = cf === f;
@@ -323,7 +323,7 @@ function switcher() {
         onclick: (e) => popover(e.currentTarget.parentElement, deviceMenu, { width: 272 }) },
       h('span', { class: 'dot off' }),
       h('span', { class: 'who' }, h('div', { class: 'nm' }, cands.length ? '新しい DAP' : 'DAP なし'),
-        h('div', { class: 'meta' }, h('span', {}, cands.length ? `${cands.length} 台が接続中` : '接続されていません'))),
+        h('div', { class: 'meta' }, cands.length ? h('span', {}, `${cands.length} 台が接続中`) : null)),
       ic('updown', 'chev')));
   }
   const trigger = h('button', { class: 'trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -462,7 +462,6 @@ function renderNoDevice() {
   page('state',
     h('div', { class: 'mark' }, ic('usb')),
     h('h2', {}, cands.length ? '新しい DAP が見つかりました' : 'DAP が接続されていません'),
-    h('p', {}, cands.length ? '使いはじめる前に、名前と保存形式を決めます。' : 'USB で DAP をつなぐと、ここにその中身が並びます。それまではトレイと CD を使えます。'),
     cands.length ? h('div', { class: 'cands' }, cands.map((c) => h('button', { class: 'cand', onclick: () => setView(`setup:${c.key}`) },
       h('span', { class: 'dot new' }),
       h('span', {}, h('div', { class: 't' }, [c.vendor, c.model].filter(Boolean).join(' ') || c.label || 'USB'),
@@ -483,14 +482,7 @@ function startSetup(key) {
   S.setup = { key, nickname: c.model || c.label || 'DAP', color: registeredCount() % 8, default_format: 'keep', convert_uploads: false,
     music_root: st.default_root || 'Music', path_template: st.default_template || '{albumartist}/{album}/{discprefix}{track:02} {title}',
     playlist_dir: st.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/',
-    max_rate: 0, max_bits: 0, preset: null };
-  // Known model: start from what it needs (app/presets.py).
-  fetch(`/api/presets?vendor=${encodeURIComponent(c.vendor || '')}&model=${encodeURIComponent(c.model || '')}`)
-    .then((r) => r.json()).then((p) => {
-      if (!p || S.setup?.key !== key) return;
-      Object.assign(S.setup, p.fields, { preset: p.label });
-      renderSetup(true);
-    }).catch(() => {});
+    max_rate: 0, max_bits: 0 };
 }
 const registeredCount = () => S.devices.filter((d) => d.registered).length;
 
@@ -511,14 +503,13 @@ function renderSetup(force) {
         h('div', { class: 'dhead', vars: { '--c': `var(--d${s.color})` } },
           h('span', { class: 'big dot', vars: { '--c': `var(--d${s.color})` } }),
           h('div', {}, name, h('div', { class: 'sub' }, [c.vendor, c.model].filter(Boolean).join(' '),
-            h('span', { class: 'faint num' }, `  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`),
-            s.preset ? h('span', { class: 'tag', style: 'margin-left:8px', title: 'この機種に合わせた初期値' }, ic('check'), ` ${s.preset}`) : null))),
+            h('span', { class: 'faint num' }, `  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`)))),
         h('div', { class: 'section swatches' }, Array.from({ length: 8 }, (_, i) =>
           h('button', { class: 'sw', vars: { '--c': `var(--d${i})` }, 'aria-pressed': String(s.color === i), 'aria-label': `色 ${i + 1}`,
             onclick: () => { s.color = i; s.nickname = name.value; repaint(); } })))),
       formatSection(s, (k, v) => { s[k] = v; s.nickname = name.value; repaint(); }),
       pathSection(s, (k, v) => { s[k] = v; }, null),
-      playlistSection(s, (k, v) => { s[k] = v; s.nickname = name.value; repaint(); })),
+      playlistSection(s, (k, v) => { s[k] = v; s.nickname = name.value; repaint(); }, null)),
     h('div', { class: 'go' },
       h('button', { class: 'btn primary', onclick: async () => {
         const r = await api('POST', '/devices', { ...s, nickname: name.value || s.nickname });
@@ -532,10 +523,12 @@ function renderSetup(force) {
 /* Shared settings blocks: used on the setup page and in device settings. */
 function formatSection(d, set) {
   return h('div', { class: 'grp' }, gh('保存形式'),
-    line('書き込むときの形式', d.default_format === 'keep' ? '元のファイルのまま書き込みます' : '変換は下のスイッチがオンのとき、または個別に選んだときに行います',
+    line('書き込むときの形式', null,
       h('button', { class: `fmt${d.default_format !== 'keep' ? ' set' : ''}`, style: 'height:30px;font-size:13px;padding:0 10px', onclick: (e) => formatMenu(e.currentTarget, d.default_format, (v) => set('default_format', v)) },
         fmtLabel(d.default_format), ic('updown'))),
-    line('アップロードしたファイルを既定でこの形式に変換', 'トレイと CD から書き込むときに適用します', switchEl(d.convert_uploads, (v) => set('convert_uploads', v))),
+    // Belongs to the format above: said by indentation, not by a sentence (§18).
+    d.default_format === 'keep' ? null : h('div', { class: 'nested' },
+      line('アップロードしたファイルを既定でこの形式に変換', null, switchEl(d.convert_uploads, (v) => set('convert_uploads', v)))),
     line('再生できる上限', null, h('div', { class: 'row-inline', style: 'gap:6px' },
       seg([[0, 'なし'], [44100, '44.1'], [48000, '48'], [96000, '96'], [192000, '192']], d.max_rate || 0, (v) => set('max_rate', v), 'kHz'),
       seg([[0, 'なし'], [16, '16'], [24, '24']], d.max_bits || 0, (v) => set('max_bits', v), 'bit'))));
@@ -545,12 +538,22 @@ function pathSection(d, set, deviceId) {
   const root = h('input', { class: 'root', value: d.music_root, spellcheck: 'false', 'aria-label': 'ルート' });
   const tpl = h('input', { class: 'tpl', value: d.path_template, spellcheck: 'false', 'aria-label': 'テンプレート' });
   const preview = h('div', { class: 'preview' });
+  const moves = h('span', { class: 'num moves' });
+  const alignBtn = deviceId ? h('button', { class: 'btn outline', disabled: true, onclick: async () => { await api('POST', `/devices/${deviceId}/reorganize`); syncState(); } },
+    ic('folders'), 'そろえる', moves) : null;
   let t;
   const refresh = () => {
     clearTimeout(t);
     t = setTimeout(async () => {
-      const r = await api('POST', `/devices/${deviceId || '_'}/preview`, { music_root: root.value, path_template: tpl.value });
+      const body = { music_root: root.value, path_template: tpl.value };
+      const r = await api('POST', `/devices/${deviceId || '_'}/preview`, body);
       preview.replaceChildren(r.paths.map((p) => h('div', {}, h('span', { class: 'root' }, '/'), p)));
+      if (alignBtn) {
+        // How many tracks would move: the number says what a sentence used to (§18).
+        const { moves: n } = await api('POST', `/devices/${deviceId}/reorganize/preview`, body);
+        moves.textContent = n ? String(n) : '';
+        alignBtn.disabled = !n || !devById(deviceId)?.mounted;
+      }
     }, 200);
   };
   [root, tpl].forEach((i) => {
@@ -568,22 +571,41 @@ function pathSection(d, set, deviceId) {
       refresh(); set('path_template', tpl.value);
     } }, tok))),
     preview,
-    deviceId ? h('div', { style: 'margin-top:12px' },
-      line('すべての曲を現在のフォルダ構造にそろえる', '編集してもファイルは動きません。ここで一度にそろえます',
-        h('button', { class: 'btn outline', disabled: !devById(deviceId)?.mounted, onclick: async () => { await api('POST', `/devices/${deviceId}/reorganize`); syncState(); } },
-          ic('folders'), 'そろえる'))) : null);
+    deviceId ? h('div', { style: 'margin-top:12px' }, line('すべての曲を現在のフォルダ構造にそろえる', null, alignBtn)) : null);
 }
 
-function playlistSection(d, set) {
+/* One entry exactly as it would be written, for the current settings (§18). */
+function playlistEntry(d, path) {
+  let rel;
+  if (d.playlist_paths === 'absolute') rel = `/${path}`;
+  else {
+    const dir = (d.playlist_dir || '').split('/').filter(Boolean);
+    const parts = path.split('/');
+    let i = 0;
+    while (i < dir.length && i < parts.length - 1 && dir[i].toLowerCase() === parts[i].toLowerCase()) i++;
+    rel = [...Array(dir.length - i).fill('..'), ...parts.slice(i)].join('/');
+  }
+  return d.playlist_sep === '\\' ? rel.replaceAll('/', '\\') : rel;
+}
+
+function playlistSection(d, set, deviceId) {
   const pld = h('input', { class: 'tpl', value: d.playlist_dir, spellcheck: 'false', 'aria-label': 'プレイリストのフォルダ',
     onchange: (e) => set('playlist_dir', e.target.value), onkeydown: (e) => e.key === 'Enter' && e.target.blur() });
+  const sample = h('div', { class: 'preview' });
+  api('POST', `/devices/${deviceId || '_'}/preview`, { music_root: d.music_root, path_template: d.path_template }).then((r) => {
+    const enc = { 'utf-8': 'UTF-8', 'utf-8-sig': 'UTF-8 BOM', cp932: 'Shift_JIS' }[d.playlist_enc];
+    sample.replaceChildren(
+      h('div', { class: 'root' }, `/${[d.playlist_dir, `*.${d.playlist_ext}`].filter(Boolean).join('/')} · ${enc} · CRLF`),
+      r.paths.slice(0, 1).map((p) => h('div', {}, playlistEntry(d, p))));
+  }).catch(() => {});
   return h('div', { class: 'grp' }, gh('プレイリストの書き方'),
     h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'), pld, h('span', { class: 'slash', style: 'padding-right:8px' }, `/*.${d.playlist_ext}`)),
     h('div', { style: 'margin-top:8px' },
       line('拡張子', null, seg([['m3u8', '.m3u8'], ['m3u', '.m3u']], d.playlist_ext, (v) => set('playlist_ext', v))),
       line('文字コード', null, seg([['utf-8', 'UTF-8'], ['utf-8-sig', 'UTF-8 BOM'], ['cp932', 'Shift_JIS']], d.playlist_enc, (v) => set('playlist_enc', v))),
-      line('パス', '相対: プレイリストから見た位置 · 絶対: ルートから', seg([['relative', '相対'], ['absolute', '絶対']], d.playlist_paths, (v) => set('playlist_paths', v))),
-      line('区切り', '機種によっては \\ でないと読めません', seg([['/', '/'], ['\\', '\\']], d.playlist_sep, (v) => set('playlist_sep', v)))));
+      line('パス', null, seg([['relative', '相対'], ['absolute', '絶対']], d.playlist_paths, (v) => set('playlist_paths', v))),
+      line('区切り', null, seg([['/', '/'], ['\\', '\\']], d.playlist_sep, (v) => set('playlist_sep', v)))),
+    sample);
 }
 
 /* ---------------------------------------------------------------- albums grid */
@@ -822,7 +844,9 @@ function renderPlaylist(force) {
       h('div', { class: 'pr thead' }, h('span'), h('span', { class: 'pos' }, '#'), h('span'), h('span', {}, 'タイトル'),
         h('span', { class: 's artist' }, 'アーティスト'), h('span', { class: 's album' }, 'アルバム'), h('span'), h('span')),
       rows)
-      : h('div', { class: 'empty', style: { margin: '6vh 0', cursor: 'default' } }, ic('listPlus'), h('span', {}, 'アルバムや曲を選んで「プレイリスト」から追加')));
+      : h('div', { class: 'state', style: 'min-height:40vh' }, h('div', { class: 'mark' }, ic('listPlus')),
+        h('div', { class: 'acts' }, h('button', { class: 'btn outline', onclick: () => setView('albums') }, ic('library'), 'アルバム'),
+          h('button', { class: 'btn outline', onclick: () => setView('songs') }, ic('note'), '曲'))));
 }
 
 /* ---------------------------------------------------------------- selection action bar */
@@ -881,7 +905,8 @@ function transferDialog(d, what) {
   const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   const pick = (convert) => { close(); doTransfer(d, what, convert); };
-  const first = h('button', { class: 'opt', onclick: () => pick(true) }, ic('wave'), h('span', {}, `${fmtLabel(d.default_format)} に変換`));
+  // Each answer in the colour of the side it keeps faith with: converting follows the target, as-is the source.
+  const first = h('button', { class: 'opt', vars: { '--oc': `var(--a${d.color % 8})` }, onclick: () => pick(true) }, ic('wave'), h('span', {}, `${fmtLabel(d.default_format)} に変換`));
   const dlg = h('div', { class: 'dialog-wrap', onclick: (e) => { if (e.target === dlg) close(); } },
     h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '転送' },
       h('div', { class: 'route' },
@@ -890,9 +915,7 @@ function transferDialog(d, what) {
         h('span', { class: dotCls(d), vars: { '--c': devColor(d) } }), h('span', {}, d.nickname),
         h('span', { class: 'n num' }, `${n} ${unit}`)),
       first,
-      h('button', { class: 'opt', onclick: () => pick(false) }, ic('send'), h('span', {}, 'そのままの形式で送る'))));
-  // The dialog speaks for the target: its colour, not the current DAP's.
-  dlg.style.setProperty('--accent', `var(--a${d.color % 8})`);
+      h('button', { class: 'opt', vars: { '--oc': `var(--a${(src?.color ?? 0) % 8})` }, onclick: () => pick(false) }, ic('send'), h('span', {}, 'そのままの形式で送る'))));
   document.body.append(dlg);
   document.addEventListener('keydown', onKey, true);
   first.focus();
@@ -953,10 +976,13 @@ function renderTray(force) {
   if (!force && sig === S.sigs.main && $('scroll').querySelector('.tray-page')) return;
   S.sigs.main = sig;
   const empty = !S.trayList.length && !S.uploads.length;
-  const drop = h('button', { class: `drop-big${empty ? ' tall' : ''}`, onclick: (e) => pickFiles(e.shiftKey) },
+  // Two visible ways to pick, instead of a modifier key to remember (§18).
+  const drop = h('div', { class: `drop-big${empty ? ' tall' : ''}`, onclick: (e) => { if (!e.target.closest('button')) pickFiles(); } },
     ic('upload'),
-    h('div', {}, h('div', { class: 'big' }, 'ファイルやフォルダをドロップ'), h('div', {}, 'クリックで選択 · Shift+クリックでフォルダ')),
-    empty ? null : h('span', { class: 'tag' }, 'FLAC · ALAC · MP3 · AAC · WAV · Vorbis · Opus · DSF …'));
+    h('div', { class: 'big' }, 'ファイルやフォルダをドロップ'),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn outline', onclick: () => pickFiles(false) }, ic('note'), 'ファイル'),
+      h('button', { class: 'btn outline', onclick: () => pickFiles(true) }, ic('folders'), 'フォルダ')));
   const up = S.uploads.map((u) => h('div', { class: 'trow uploading' },
     h('div', { class: 'cv' }, ic('upload', 'pulse')),
     h('div', {}, h('div', { class: 't' }, u.name), h('div', { class: 'a num' }, `${u.count} · ${gb(u.bytes)}`),
@@ -1312,7 +1338,7 @@ async function renderTrack() {
     h('div', { class: 'head td-head' }, cover, h('div', { class: 'fields' },
       ed(t.title, 'タイトル', 'h1', save('title')),
       ed(t.artist, t.albumartist || a.display_artist || 'アーティスト', 'h2', save('artist')),
-      h('div', { class: 'inherit-note' }, own ? '' : art ? 'アルバムの画像' : ''))),
+    )),
     h('div', { class: 'kv' },
       kv('アルバム', isTray ? fixed(t.album) : ed(t.album, 'アルバム', '', save('album'))),
       kv('アルバムアーティスト', isTray ? fixed(t.albumartist || a.display_artist) : ed(t.albumartist, a.display_artist || 'アルバムアーティスト', '', save('albumartist'))),
@@ -1429,7 +1455,7 @@ function renderDevice() {
           onclick: async () => { await patch({ color: i }); renderDevice(); } })))),
     formatSection(d, async (k, v) => { await patch({ [k]: v }); renderDevice(); }),
     pathSection(d, (k, v) => patch({ [k]: v }), d.id),
-    playlistSection(d, async (k, v) => { await patch({ [k]: v }); renderDevice(); }),
+    playlistSection(d, async (k, v) => { await patch({ [k]: v }); renderDevice(); }, d.id),
     h('div', { class: 'grp' }, gh('接続'),
       line('接続したら自動でマウント', null, switchEl(d.automount, (v) => patch({ automount: v }))),
       line('中身を読み直す', h('span', { class: 'num', id: 'dscan' }, scanInfo(d)),
@@ -1487,19 +1513,18 @@ function renderSettings() {
     h('div', { class: 'grp' }, h('div', { class: 'ed h1', style: 'pointer-events:none' }, '設定')),
     h('div', { class: 'grp' }, gh('表示'),
       line('テーマ', null, seg([['auto', ic('auto'), 'システムに合わせる'], ['light', ic('sun'), 'ライト'], ['dark', ic('moon'), 'ダーク']], s.theme, (v) => set('theme', v))),
-      line('アルバムアーティストがないアルバム', '曲ごとにアーティストが違うときの表示',
+      line('アルバムアーティストがないアルバム', null,
         seg([['various', 'Various Artists'], ['names', 'A、B、他N名']], s.compilation_label, (v) => set('compilation_label', v)))),
     h('div', { class: 'grp' }, gh('オンライン'),
       line('曲名とジャケットをオンラインで探す', 'MusicBrainz · Cover Art Archive · iTunes', switchEl(s.online, (v) => set('online', v))),
       h('div', { style: 'margin-top:10px' },
-        h('div', { style: 'font-size:13px;color:var(--fg-muted);margin-bottom:6px' }, 'MusicBrainz に伝える連絡先（任意）'),
+        h('div', { style: 'font-size:13px;color:var(--fg-muted);margin-bottom:6px' }, 'MusicBrainz に伝える連絡先'),
         h('input', { class: 'field', value: s.mb_contact, placeholder: 'mail@example.com', spellcheck: 'false', onchange: (e) => set('mb_contact', e.target.value) }))),
     h('div', { class: 'grp' }, gh('CD'),
       line('FLAC 圧縮レベル', '大きいほどファイルが小さく、取り込みが遅くなります。音は同じです',
         h('div', { class: 'range' }, h('input', { type: 'range', min: 0, max: 8, value: s.flac_level,
           oninput: (e) => (lvl.textContent = e.target.value), onchange: (e) => set('flac_level', +e.target.value) }), lvl)),
-      line('取り込みが終わったら取り出す', null, switchEl(s.cd_eject, (v) => set('cd_eject', v))),
-      h('div', { class: 'stat', style: 'margin-top:4px' }, 'FLAC · 2ch · 44.1 kHz · 16 bit → トレイ', s._info.cd_drive ? '' : ' · ドライブなし')),
+      line('取り込みが終わったら取り出す', null, switchEl(s.cd_eject, (v) => set('cd_eject', v)))),
     h('div', { class: 'grp' }, gh('新しく登録するデバイスの初期値'),
       h('div', { class: 'path' }, h('span', { class: 'slash' }, '/'),
         h('input', { class: 'root', value: s.default_root, spellcheck: 'false', onchange: (e) => set('default_root', e.target.value) }),
@@ -1566,10 +1591,15 @@ function renderCDPage(force) {
   S.sigs.main = sig;
   if (cd.state !== 'disc') {
     const open = cd.state === 'open';
+    const bad = cd.state === 'unreadable';
+    // An error is the one place a sentence earns its keep: what happened, and what to try (§18).
+    const why = !bad ? null : cd.reason === 'data'
+      ? [h('h2', {}, '音楽トラックがありません'), h('p', {}, 'データ CD か DVD のようです。音楽 CD を入れてください。')]
+      : [h('h2', {}, 'ディスクを読めませんでした'), h('p', {}, '傷や汚れ、またはドライブの不調かもしれません。取り出して、盤面を拭いてから入れ直してください。')];
     page('state',
-      h('div', { class: 'mark' }, ic('disc')),
-      h('h2', {}, cd.state === 'unreadable' ? 'このディスクは読めません' : open ? 'トレイが開いています' : 'ディスクが入っていません'),
-      h('p', {}, cd.state === 'unreadable' ? '音楽 CD かどうか確かめてください。' : '音楽 CD を入れると、曲名とジャケットを探してここに並べます。取り込んだものはトレイに入ります。'),
+      h('div', { class: 'mark' }, ic(bad ? 'alert' : 'disc')),
+      why || h('h2', {}, open ? 'トレイが開いています' : 'ディスクが入っていません'),
+      bad && cd.detail ? h('span', { class: 'tag' }, cd.detail) : null,
       h('div', { class: 'acts' },
         open ? h('button', { class: 'btn outline', onclick: () => api('POST', '/cd/close').then(syncState) }, ic('up'), '閉じる')
           : h('button', { class: 'btn outline', onclick: () => api('POST', '/cd/eject').then(syncState) }, ic('eject'), '開ける')));

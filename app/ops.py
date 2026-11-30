@@ -170,6 +170,20 @@ def reorganize(job, device_id: str):
     return {"moved": len(moved)}
 
 
+def count_moves(dev: dict) -> int:
+    """Tracks whose path differs from what the template says (index only, no I/O)."""
+    n = 0
+    for a in db.q("SELECT * FROM albums WHERE device_id = ?", (dev["id"],)):
+        trs = db.q("SELECT * FROM tracks WHERE album_id = ?", (a["id"],))
+        pa = album_for_paths(a)
+        dt = max((t["disc"] for t in trs), default=1)
+        for t in trs:
+            ext = posixpath.splitext(t["path"])[1].lstrip(".").lower()
+            if paths.render(dev, pa, t, ext, dt) != t["path"]:
+                n += 1
+    return n
+
+
 def submit_reorganize(device_id: str):
     return jobs.submit(device_id, "reorganize", lambda j: reorganize(j, device_id), device_id=device_id, title="")
 

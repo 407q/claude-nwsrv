@@ -1,6 +1,7 @@
 """Audio CD: drive status and TOC through Linux ioctls, MusicBrainz disc ID,
 lookup, and ripping (cdparanoia -> ffmpeg -> FLAC 2ch / 44.1 kHz / 16 bit)."""
 import base64
+import errno
 import fcntl
 import hashlib
 import os
@@ -77,7 +78,7 @@ def disc_id(toc: list[dict]):
     leadout = next(t for t in toc if t["num"] == LEADOUT)["lba"]
     audio = [t for t in tracks if not t["data"]]
     if not audio:
-        raise RuntimeError("no audio tracks")
+        raise RuntimeError(f"{len(tracks)} data track(s), no audio")
     first, last = audio[0]["num"], audio[-1]["num"]
     # Enhanced CD: a data session follows the audio; the audio lead-out
     # sits 11400 sectors before the data track.
@@ -110,8 +111,12 @@ def status() -> dict:
     try:
         toc = read_toc()
         did, toc_str, tracks = disc_id(toc)
-    except Exception as e:
-        return {**out, "state": "unreadable", "error": str(e)}
+    except RuntimeError as e:
+        # The TOC was read, but nothing on it is audio (data CD, DVD, …).
+        return {**out, "state": "unreadable", "reason": "data", "detail": str(e)}
+    except OSError as e:
+        name = errno.errorcode.get(e.errno or 0, "")
+        return {**out, "state": "unreadable", "reason": "io", "detail": f"{name} {e.strerror or e}".strip()}
     with _cache_lock:
         if _cache["discid"] == did and _cache["info"]:
             return {**out, **_cache["info"]}

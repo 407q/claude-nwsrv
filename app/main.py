@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import art, cd, db, devices, index, jobs, online, ops, paths, presets, settings, transcode, tray
+from . import art, cd, db, devices, index, jobs, online, ops, paths, settings, transcode, tray
 from .config import DATA_DIR, STAGING_DIR, WEB_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -121,6 +121,14 @@ def patch_device(device_id: str, body: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/devices/{device_id}/reorganize/preview")
+def reorganize_preview(device_id: str, body: dict = Body(default={})):
+    """How many tracks would move with this root/template (shown instead of an explanation)."""
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (device_id,)) or _404()
+    dev = {**dev, **{k: v for k, v in body.items() if k in ("music_root", "path_template")}}
+    return {"moves": ops.count_moves(dev)}
+
+
 @app.post("/api/devices/{device_id}/reorganize")
 def reorganize(device_id: str):
     ops.mountpoint(device_id)
@@ -131,11 +139,6 @@ def reorganize(device_id: str):
 def formats():
     return transcode.catalog()
 
-
-@app.get("/api/presets")
-def preset(vendor: str = "", model: str = ""):
-    """Recommended first settings for a known model (or null)."""
-    return presets.match(vendor, model)
 
 
 @app.delete("/api/devices/{device_id}")
