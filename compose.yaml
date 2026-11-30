@@ -1,0 +1,21 @@
+services:
+  dapdock:
+    build: .
+    image: dapdock:latest
+    container_name: dapdock
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    # Mounting USB volumes and reading the optical drive need real device
+    # access. "privileged" is the simple, reliable way; see README for a
+    # narrower setup with cap_add + device_cgroup_rules.
+    privileged: true
+    volumes:
+      - ./data:/data                 # library, artwork, database
+      - /dev:/dev                    # hot-plugged USB disks and /dev/sr0
+      - /run/udev:/run/udev:ro       # serial numbers / filesystem UUIDs via udev
+    environment:
+      TZ: Asia/Tokyo
+      # DAPDOCK_CD_DEVICE: /dev/sr0
+      # DAPDOCK_MB_CONTACT: you@example.com   # sent to MusicBrainz in the User-Agent
+      # DAPDOCK_OFFLINE: "1"                  # disable all online lookups
