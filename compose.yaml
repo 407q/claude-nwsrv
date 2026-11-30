@@ -1,7 +1,9 @@
 services:
   dapdock:
     build: .
-    image: dapdock:latest
+    # "docker compose pull" fetches the image published from main;
+    # "docker compose up --build" builds it from this checkout instead.
+    image: ghcr.io/407q/claude-nwsrv:latest
     container_name: dapdock
     restart: unless-stopped
     ports:

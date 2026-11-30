@@ -72,6 +72,7 @@ docker compose up -d --build
 - イメージのビルドの中で Web UI（React）もビルドされます。ホストに Node.js は要りません。
 - 索引・ジャケットのキャッシュ・トレイは `./data` に、バックアップは `./backups` に保存されます。バックアップには音楽ファイルも入るので、`compose.yaml` の `./backups` を容量に余裕のあるディスク（できれば `./data` とは別のディスク）に向けておくのがおすすめです。
 - 更新するときは `git pull` のあと、もう一度 `docker compose up -d --build` を実行します。`./data` と `./backups` はそのまま引き継がれます。
+- 手元でビルドしたくない場合は、`main` から自動で作られるイメージ `ghcr.io/407q/claude-nwsrv`（`linux/amd64` と `linux/arm64`）を使えます。`docker compose pull && docker compose up -d` で取得・更新できます。タグは `latest` と、コミットごとの `sha-<短いハッシュ>` です。
 - ログは `docker compose logs -f dapdock` で見られます。
 
 ### コンテナに与える権限
@@ -255,3 +256,17 @@ npm run dev        # http://localhost:5173 （/api は :8080 へ転送）
 
 `DAPDOCK_FAKE_DEVICES` に渡したディレクトリに `.fake-device.json`
 （`{"vendor": "Sony", "model": "NW-S310", "label": "WALKMAN"}`）を置くと、その名前で現れます。
+
+### テスト
+
+```sh
+scripts/smoke.sh
+```
+
+使い捨てのデータディレクトリと仮想 DAP 2 台でサーバーを起動し、`demo_seed.py` でモックデータを入れてから
+`scripts/smoke_check.py` で結果を確かめます（DAP への書き込み、コンピレーション、トレイ、プレイリスト、
+あいまい検索、音楽ファイル込みのバックアップ）。ffmpeg と `requirements.txt` のパッケージが要ります。
+
+GitHub Actions では、PR ごとに `.github/workflows/test.yml` が走ります。Web UI の型チェックとビルド、
+このスモークテスト、Docker イメージのビルドと起動確認の 3 つです。
+`main` への push では同じテストが通ってから、イメージが ghcr.io に公開されます（`image.yml`）。
