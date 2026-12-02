@@ -5,6 +5,7 @@ import ctypes
 import errno
 import fcntl
 import hashlib
+import logging
 import os
 import shutil
 import struct
@@ -14,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import art, jobs, online, settings, tags, tray
+from . import art, hub, jobs, online, settings, tags, tray, uevent
 from .config import CD_DEVICE, DATA_DIR
 
 CDROMREADTOCHDR = 0x5305
@@ -29,12 +30,20 @@ CDROM_LBA = 0x01
 LEADOUT = 0xAA
 SECTOR_BYTES = 2352
 
-_cache: dict = {"discid": None, "info": None}
-_cache_lock = threading.Lock()
-# Every open of the drive goes through this lock. The kernel refuses
-# CDROMEJECT with EBUSY while a second descriptor is open, and the UI polls
-# the drive status every second or so from another worker thread.
+log = logging.getLogger("dapdock.cd")
+
+# What the watcher last saw: {"drive", "state", and the disc's info}. Pages
+# read this; only the watcher thread touches the drive for status.
+_seen: dict = {"drive": False, "state": "none"}
+_seen_lock = threading.Lock()
+# Every open of the drive goes through this lock: the kernel refuses
+# CDROMEJECT with EBUSY while a second descriptor is open.
 _dev_lock = threading.RLock()
+_wake = threading.Event()
+# Tray status has to be asked for, unless the kernel itself polls the drive
+# for media events and sends them as uevents (udisks turns that on).
+FAST_POLL, SLOW_POLL = 2.0, 60.0
+SETTLE = 20.0   # after a change, keep checking quickly (spin-up, TOC retries)
 
 
 def _open():
@@ -112,40 +121,98 @@ def disc_id(toc: list[dict]):
 
 
 def status() -> dict:
+    with _seen_lock:
+        out = dict(_seen)
+    return {**out, "busy": bool(jobs.active("cd"))}
+
+
+def _publish(seen: dict):
+    global _seen
+    with _seen_lock:
+        changed = seen != _seen
+        _seen = seen
+    if changed:
+        hub.poke()
+
+
+def _check(prev: dict, reread: bool) -> dict:
+    """Look at the drive once. The TOC is read only when a disc has just
+    appeared (or, with `reread`, after a failed read), never while the same
+    disc simply sits there."""
     st = drive_status()
-    out = {"drive": st != "none", "state": st,
-           "busy": bool(jobs.active("cd"))}
+    base = {"drive": st != "none", "state": st}
     if st != "disc":
-        with _cache_lock:
-            _cache.update(discid=None, info=None)
-        return out
-    with _cache_lock:
-        if _cache["info"] and out["busy"]:
-            return {**out, **_cache["info"]}
+        return base
+    if prev.get("discid") or (prev.get("reason") and not reread) or jobs.active("cd"):
+        return prev   # the same disc as before: nothing to read
     try:
         toc = read_toc()
         did, toc_str, tracks = disc_id(toc)
     except RuntimeError as e:
         # The TOC was read, but nothing on it is audio (data CD, DVD, …).
-        return {**out, "state": "unreadable", "reason": "data", "detail": str(e)}
+        return {**base, "state": "unreadable", "reason": "data", "detail": str(e)}
     except OSError as e:
         name = errno.errorcode.get(e.errno or 0, "")
-        return {**out, "state": "unreadable", "reason": "io", "detail": f"{name} {e.strerror or e}".strip()}
-    with _cache_lock:
-        if _cache["discid"] == did and _cache["info"]:
-            return {**out, **_cache["info"]}
-        # Look the disc up in the background; the UI shows the TOC meanwhile.
-        info = {"discid": did, "tracks": tracks, "releases": None}
-        _cache.update(discid=did, info=info)
+        return {**base, "state": "unreadable", "reason": "io", "detail": f"{name} {e.strerror or e}".strip()}
+    info = {**base, "discid": did, "tracks": tracks, "releases": None}
 
     def lookup():
+        # The UI shows the TOC meanwhile.
         rel = online.lookup_disc(did, toc_str, len(tracks))
-        with _cache_lock:
-            if _cache["discid"] == did:
-                _cache["info"] = {**info, "releases": rel}
+        with _seen_lock:
+            same = _seen.get("discid") == did
+        if same:
+            _publish({**info, "releases": rel})
 
     threading.Thread(target=lookup, daemon=True).start()
-    return {**out, **info}
+    return info
+
+
+def _kernel_reports_media() -> bool:
+    """True when the kernel polls the drive and sends media-change uevents."""
+    name = os.path.basename(os.path.realpath(CD_DEVICE))
+    try:
+        ms = int(Path(f"/sys/block/{name}/events_poll_msecs").read_text())
+        if ms < 0:
+            ms = int(Path("/sys/module/block/parameters/events_dfl_poll_msecs").read_text())
+    except (OSError, ValueError):
+        return False
+    return ms > 0 and uevent.available()
+
+
+def nudge():
+    """Something happened to the drive (eject, close, rip finished)."""
+    _wake.set()
+
+
+def start_watcher():
+    if not CD_DEVICE:
+        return
+    name = os.path.basename(CD_DEVICE)
+    uevent.subscribe(lambda ev: ev.get("SUBSYSTEM") == "block" and ev.get("DEVNAME", "").endswith(name),
+                     lambda _ev: nudge())
+
+    def loop():
+        settle_until = time.monotonic() + SETTLE
+        while True:
+            with _seen_lock:
+                prev = dict(_seen)
+            # A disc that was just inserted may fail to read while it spins up.
+            reread = prev.get("reason") == "io" and time.monotonic() < settle_until
+            try:
+                cur = _check(prev, reread)
+            except Exception:
+                log.exception("cd check failed")
+                cur = prev
+            if cur.get("state") != prev.get("state"):
+                settle_until = time.monotonic() + SETTLE
+            _publish(cur)
+            fast = time.monotonic() < settle_until or not _kernel_reports_media()
+            if _wake.wait(FAST_POLL if fast else SLOW_POLL):
+                _wake.clear()
+                settle_until = time.monotonic() + SETTLE
+
+    threading.Thread(target=loop, daemon=True, name="cd-watch").start()
 
 
 def _holders() -> list[str]:
@@ -234,6 +301,7 @@ def eject():
         try:
             try:
                 fcntl.ioctl(fd, CDROMEJECT, 0)
+                nudge()
                 return
             except OSError as e:
                 first = e
@@ -244,6 +312,7 @@ def eject():
             try:
                 _scsi(fd, bytes([0x1E, 0, 0, 0, 0, 0]))     # allow medium removal
                 _scsi(fd, bytes([0x1B, 0, 0, 0, 0x02, 0]))  # START STOP UNIT: eject
+                nudge()
             except OSError as e:
                 who = ", ".join(_holders()) or "none found"
                 raise OSError(first.errno or e.errno,
@@ -323,7 +392,8 @@ def _do_rip(job, meta: dict):
         else:
             unlock()
     except OSError as e:
-        print(f"cd: after rip: {e}", flush=True)
+        log.warning("after rip: %s", e)
+    nudge()
     return {"stage_id": aid}
 
 
@@ -341,3 +411,4 @@ def close_tray():
             fcntl.ioctl(fd, CDROMCLOSETRAY, 0)
         finally:
             os.close(fd)
+    nudge()

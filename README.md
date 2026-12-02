@@ -103,7 +103,7 @@ automount など）が同じボリュームを先にマウントしていると�
 | `DAPDOCK_CD_DEVICE` | `/dev/sr0` | 光学ドライブ。空にすると CD 機能を無効化 |
 | `DAPDOCK_MB_CONTACT` | （空） | MusicBrainz に送る連絡先の初期値（画面の設定で変更可） |
 | `DAPDOCK_OFFLINE` | （空） | 値を入れると、オンライン検索の初期値をオフにする |
-| `DAPDOCK_SCAN_INTERVAL` | `2` | USB の検出間隔（秒） |
+| `DAPDOCK_SCAN_INTERVAL` | `2` | USB の検出間隔（秒）。カーネルの uevent が届く環境では抜き差しをその場で検出するので使わず、60 秒ごとの確認だけになる |
 | `DAPDOCK_WEB` | `<リポジトリ>/web` | ビルド済み Web UI の場所（Docker イメージでは `/app/web`） |
 | `DAPDOCK_FAKE_DEVICES` | （空） | 開発用。カンマ区切りのディレクトリを USB ボリュームとして扱う |
 
@@ -212,10 +212,12 @@ app/
   online.py    MusicBrainz / Cover Art Archive / iTunes Search API
   settings.py  アプリの設定
   jobs.py      デバイスごと・ドライブごとの直列ジョブ（編集と転送が同じ DAP に同時に書かない）
+  hub.py       状態の変化を画面に知らせる（Server-Sent Events、/api/events）
+  uevent.py    カーネルの uevent（USB の抜き差しや CD の出し入れ）を受け取る
   search.py    あいまい検索（RapidFuzz、索引はメモリ上だけ）
   backup.py    バックアップ（tar + zstd）の作成・一覧・復元・書き戻しと自動作成
 frontend/      Web UI（React + TypeScript + Vite）。見た目は src/styles.css（DESIGN.md のトークン）
-  src/store.ts       画面の状態（zustand）、サーバーのポーリング、API 呼び出し
+  src/store.ts       画面の状態（zustand）、サーバーから届く状態の反映、API 呼び出し
   src/views/         サイドバー、アルバム、アーティスト／ジャンル、曲、プレイリスト、トレイ、CD、初期設定
   src/sheets/        右から出るシート（アルバム、曲、ジャケット検索、デバイス設定、アプリ設定とバックアップ）
   src/components/    共通の部品（その場で書き換える欄、ポップオーバー、形式の選択など）
@@ -238,7 +240,7 @@ web/           frontend のビルド結果（Git には入れない。Docker イ
 pip install -r requirements.txt
 mkdir -p /tmp/dap1 /tmp/dap2
 DAPDOCK_DATA=./data DAPDOCK_BACKUP_DIR=./backups DAPDOCK_MOUNT_ROOT=/tmp/mnt DAPDOCK_FAKE_DEVICES=/tmp/dap1,/tmp/dap2 \
-  uvicorn app.main:app --reload --port 8080
+  uvicorn app.main:app --reload --port 8080 --timeout-graceful-shutdown 2
 ```
 
 ```sh

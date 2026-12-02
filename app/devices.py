@@ -11,13 +11,14 @@ against collisions between cards formatted by the same firmware.
 import json
 import logging
 import os
+import select
 import shutil
 import subprocess
 import threading
 import time
 from pathlib import Path
 
-from . import db, index, jobs, settings
+from . import db, hub, index, jobs, settings, uevent
 from .config import FAKE_DEVICES, MOUNT_ROOT, SCAN_INTERVAL
 
 log = logging.getLogger("dapdock.devices")
@@ -242,10 +243,12 @@ def scan():
             row = _match(v, rows)
             v["device_id"] = row["id"] if row else None
             if row:
-                db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]), quiet=True)
+                # Only what changed: scans run on every uevent and mount change.
+                if db.now() - (row["last_seen"] or 0) > 60:
+                    db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]), quiet=True)
                 if v["system_mount"]:
                     u = _usage(v["system_mount"])
-                    if u:
+                    if u and (u["total"], u["used"]) != (row["usage_total"], row["usage_used"]):
                         db.x("UPDATE devices SET usage_total = ?, usage_used = ? WHERE id = ?",
                              (u["total"], u["used"], row["id"]), quiet=True)
                 if (row["automount"] and not v["system_mount"]
@@ -261,6 +264,8 @@ def scan():
         for key, old in list(_volumes.items()):
             if key not in seen:
                 _user_unmounted.discard(key)
+                if old.get("device_id"):
+                    db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), old["device_id"]), quiet=True)
                 if old.get("system_mount") and not old["fake"]:
                     try:
                         _unmount(old, lazy=True)
@@ -268,6 +273,7 @@ def scan():
                         pass
         _volumes.clear()
         _volumes.update({v["key"]: v for v in vols})
+    hub.poke()
 
 
 def volume_for(device_id: str):
@@ -397,15 +403,52 @@ def forget(device_id: str):
     scan()
 
 
+# Rescan when a block device comes or goes (uevent) or the mount table
+# changes. Without uevents (other container setups, fake devices) fall back
+# to polling every SCAN_INTERVAL; with them, a slow safety rescan is enough.
+SAFETY_RESCAN = 60
+_rescan = threading.Event()
+
+
+def _is_disk_event(ev: dict) -> bool:
+    return (ev.get("SUBSYSTEM") == "block" and ev.get("ACTION") in ("add", "remove", "change")
+            and not ev.get("DEVNAME", "").startswith("sr"))
+
+
+def _watch_mounts():
+    """/proc/self/mounts reports POLLPRI whenever the mount table changes."""
+    try:
+        f = open("/proc/self/mounts", "rb")
+    except OSError:
+        return
+    p = select.poll()
+    p.register(f, select.POLLPRI | select.POLLERR)
+    while True:
+        p.poll()
+        f.seek(0)
+        f.read()
+        _rescan.set()
+
+
 def start_monitor():
     MOUNT_ROOT.mkdir(parents=True, exist_ok=True)
+    uevent.subscribe(_is_disk_event, lambda _ev: _rescan.set())
+    threading.Thread(target=_watch_mounts, daemon=True, name="mount-watch").start()
+    interval = SAFETY_RESCAN if uevent.available() and not FAKE_DEVICES else SCAN_INTERVAL
 
     def loop():
+        followup = False
         while True:
+            woke = _rescan.wait(1.5 if followup else interval)
+            if woke:
+                # A plugged disk sends a burst (disk, then partitions); let it settle.
+                time.sleep(0.5)
+            _rescan.clear()
             try:
                 scan()
             except Exception:
                 log.exception("scan failed")
-            time.sleep(SCAN_INTERVAL)
+            # Partitions and their labels can appear a moment after the disk.
+            followup = woke and not followup
 
     threading.Thread(target=loop, daemon=True, name="device-monitor").start()
