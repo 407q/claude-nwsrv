@@ -1,6 +1,7 @@
 """Audio CD: drive status and TOC through Linux ioctls, MusicBrainz disc ID,
 lookup, and ripping (cdparanoia -> ffmpeg -> FLAC 2ch / 44.1 kHz / 16 bit)."""
 import base64
+import ctypes
 import errno
 import fcntl
 import hashlib
@@ -19,7 +20,10 @@ from .config import CD_DEVICE, DATA_DIR
 CDROMREADTOCHDR = 0x5305
 CDROMREADTOCENTRY = 0x5306
 CDROMEJECT = 0x5309
+CDROMCLOSETRAY = 0x5319
 CDROM_DRIVE_STATUS = 0x5326
+CDROM_LOCKDOOR = 0x5329
+SG_IO = 0x2285
 CDS_TRAY_OPEN, CDS_DISC_OK = 2, 4
 CDROM_LBA = 0x01
 LEADOUT = 0xAA
@@ -27,6 +31,10 @@ SECTOR_BYTES = 2352
 
 _cache: dict = {"discid": None, "info": None}
 _cache_lock = threading.Lock()
+# Every open of the drive goes through this lock. The kernel refuses
+# CDROMEJECT with EBUSY while a second descriptor is open, and the UI polls
+# the drive status every second or so from another worker thread.
+_dev_lock = threading.RLock()
 
 
 def _open():
@@ -41,21 +49,27 @@ def drive_status() -> str:
     """'none' (no drive) | 'open' | 'empty' | 'disc'."""
     if not drive_present():
         return "none"
-    try:
-        fd = _open()
-    except OSError:
-        return "none"
-    try:
-        s = fcntl.ioctl(fd, CDROM_DRIVE_STATUS, 0x7FFFFFFF)
-    except OSError:
-        s = 0
-    finally:
-        os.close(fd)
+    with _dev_lock:
+        try:
+            fd = _open()
+        except OSError:
+            return "none"
+        try:
+            s = fcntl.ioctl(fd, CDROM_DRIVE_STATUS, 0x7FFFFFFF)
+        except OSError:
+            s = 0
+        finally:
+            os.close(fd)
     return {CDS_DISC_OK: "disc", CDS_TRAY_OPEN: "open"}.get(s, "empty")
 
 
 def read_toc() -> list[dict]:
     """[{num, lba, data}] including the lead-out as num 0xAA."""
+    with _dev_lock:
+        return _read_toc()
+
+
+def _read_toc() -> list[dict]:
     fd = _open()
     try:
         hdr = bytearray(2)
@@ -134,14 +148,109 @@ def status() -> dict:
     return {**out, **info}
 
 
-def eject():
+def _holders() -> list[str]:
+    """Processes that have the drive open ("name[pid]"), for error messages."""
+    try:
+        target = os.stat(CD_DEVICE).st_rdev
+    except OSError:
+        return []
+    out = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            fds = os.listdir(f"/proc/{pid}/fd")
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                st = os.stat(f"/proc/{pid}/fd/{fd}")
+            except OSError:
+                continue
+            if st.st_rdev == target and (st.st_mode & 0o170000) == 0o060000:
+                try:
+                    name = Path(f"/proc/{pid}/comm").read_text().strip()
+                except OSError:
+                    name = "?"
+                out.append(f"{name}[{pid}]")
+                break
+    return out
+
+
+def _scsi(fd, cdb: bytes):
+    """Send one no-data SCSI command through SG_IO (sr supports it)."""
+
+    class SgIoHdr(ctypes.Structure):
+        _fields_ = [("interface_id", ctypes.c_int), ("dxfer_direction", ctypes.c_int),
+                    ("cmd_len", ctypes.c_ubyte), ("mx_sb_len", ctypes.c_ubyte),
+                    ("iovec_count", ctypes.c_ushort), ("dxfer_len", ctypes.c_uint),
+                    ("dxferp", ctypes.c_void_p), ("cmdp", ctypes.c_void_p),
+                    ("sbp", ctypes.c_void_p), ("timeout", ctypes.c_uint),
+                    ("flags", ctypes.c_uint), ("pack_id", ctypes.c_int),
+                    ("usr_ptr", ctypes.c_void_p), ("status", ctypes.c_ubyte),
+                    ("masked_status", ctypes.c_ubyte), ("msg_status", ctypes.c_ubyte),
+                    ("sb_len_wr", ctypes.c_ubyte), ("host_status", ctypes.c_ushort),
+                    ("driver_status", ctypes.c_ushort), ("resid", ctypes.c_int),
+                    ("duration", ctypes.c_uint), ("info", ctypes.c_uint)]
+
+    cmd = ctypes.create_string_buffer(cdb, len(cdb))
+    sense = ctypes.create_string_buffer(32)
+    h = SgIoHdr(interface_id=ord("S"), dxfer_direction=-1,  # SG_DXFER_NONE
+                cmd_len=len(cdb), mx_sb_len=len(sense),
+                cmdp=ctypes.addressof(cmd), sbp=ctypes.addressof(sense), timeout=10000)
+    fcntl.ioctl(fd, SG_IO, h)
+    if h.status or h.host_status or h.driver_status:
+        raise OSError(errno.EIO, f"SCSI {cdb[0]:#04x} failed (status {h.status}, "
+                                 f"host {h.host_status}, driver {h.driver_status})")
+
+
+def unlock():
+    """Release the tray lock so the drive's own button works again.
+
+    The kernel keeps the tray locked while anything has the drive open for
+    data; this clears a lock that was left behind. Needs CAP_SYS_ADMIN when
+    another process still has the drive open."""
     if not drive_present():
         return
-    fd = _open()
-    try:
-        fcntl.ioctl(fd, CDROMEJECT, 0)
-    finally:
-        os.close(fd)
+    with _dev_lock:
+        fd = _open()
+        try:
+            try:
+                fcntl.ioctl(fd, CDROM_LOCKDOOR, 0)
+            except OSError:
+                pass
+            # PREVENT ALLOW MEDIUM REMOVAL, prevent = 0
+            _scsi(fd, bytes([0x1E, 0, 0, 0, 0, 0]))
+        finally:
+            os.close(fd)
+
+
+def eject():
+    """Open the tray. Like util-linux eject: try the cdrom ioctl first, and
+    if the kernel refuses (EBUSY when another descriptor is open), unlock
+    and send START STOP UNIT (LoEj) directly."""
+    if not drive_present():
+        return
+    with _dev_lock:
+        fd = _open()
+        try:
+            try:
+                fcntl.ioctl(fd, CDROMEJECT, 0)
+                return
+            except OSError as e:
+                first = e
+            try:
+                fcntl.ioctl(fd, CDROM_LOCKDOOR, 0)
+            except OSError:
+                pass
+            try:
+                _scsi(fd, bytes([0x1E, 0, 0, 0, 0, 0]))     # allow medium removal
+                _scsi(fd, bytes([0x1B, 0, 0, 0, 0x02, 0]))  # START STOP UNIT: eject
+            except OSError as e:
+                who = ", ".join(_holders()) or "none found"
+                raise OSError(first.errno or e.errno,
+                              f"eject failed: {first.strerror or first}; SCSI fallback: {e}; "
+                              f"open by: {who}") from e
+        finally:
+            os.close(fd)
 
 
 def _rip_track(num: int, sectors: int, wav: Path, on_frac):
@@ -208,11 +317,13 @@ def _do_rip(job, meta: dict):
             done += t["sectors"]
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if cfg["cd_eject"]:
-        try:
+    try:
+        if cfg["cd_eject"]:
             eject()
-        except OSError:
-            pass
+        else:
+            unlock()
+    except OSError as e:
+        print(f"cd: after rip: {e}", flush=True)
     return {"stage_id": aid}
 
 
@@ -220,14 +331,13 @@ def rip(meta: dict):
     return jobs.submit("cd", "rip", lambda j: _do_rip(j, meta), title=meta.get("title") or "CD")
 
 
-CDROMCLOSETRAY = 0x5319
-
 
 def close_tray():
     if not drive_present():
         return
-    fd = _open()
-    try:
-        fcntl.ioctl(fd, CDROMCLOSETRAY, 0)
-    finally:
-        os.close(fd)
+    with _dev_lock:
+        fd = _open()
+        try:
+            fcntl.ioctl(fd, CDROMCLOSETRAY, 0)
+        finally:
+            os.close(fd)
