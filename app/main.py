@@ -613,13 +613,20 @@ def cd_close():
 
 @app.post("/api/cd/eject")
 def cd_eject():
+    # During a rip, the disc comes out when it ends (like the drive's button).
     if jobs.active("cd"):
-        raise HTTPException(409, "busy")
+        return {"ok": True, "later": cd.set_eject_after(True)}
     try:
         cd.eject()
     except OSError as e:
         raise HTTPException(500, str(e))
     return {"ok": True}
+
+
+@app.post("/api/cd/eject_after")
+def cd_eject_after(body: dict = Body(...)):
+    """Reserve or cancel the eject at the end of the rip in progress."""
+    return {"ok": True, "on": cd.set_eject_after(bool(body.get("on")))}
 
 
 if (WEB_DIR / "index.html").exists():

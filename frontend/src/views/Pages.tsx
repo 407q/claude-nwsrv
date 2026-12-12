@@ -193,7 +193,7 @@ export function cdMeta(e: CdEdit) {
   };
 }
 
-/* No disc / tray open / ripping / ready: each state gets its own page (DESIGN.md §16). */
+/* No disc / tray open / loading / ripping / ready: each state gets its own page (DESIGN.md §16). */
 export function CdPage() {
   const cd = useS((s) => s.cd);
   const job = useS((s) => cdJob(s));
@@ -201,11 +201,12 @@ export function CdPage() {
   if (cd.state !== 'disc' || !e) {
     const open = cd.state === 'open';
     const bad = cd.state === 'unreadable';
+    const loading = cd.state === 'loading' || (cd.state === 'disc' && !e);
     // An error is the one place a sentence earns its keep: what happened, and what to try (DESIGN.md §18).
     return (
       <div className="state">
-        <div className="mark"><Icon name={bad ? 'alert' : 'disc'} /></div>
-        {!bad ? <h2>{open ? 'トレイが開いています' : 'ディスクが入っていません'}</h2>
+        <div className="mark"><Icon name={bad ? 'alert' : 'disc'} cls={loading ? 'spin' : ''} /></div>
+        {!bad ? <h2>{open ? 'トレイが開いています' : loading ? '読み込んでいます' : 'ディスクが入っていません'}</h2>
           : cd.reason === 'data' ? <><h2>音楽トラックがありません</h2><p>データ CD か DVD のようです。音楽 CD を入れてください。</p></>
             : <><h2>ディスクを読めませんでした</h2><p>傷や汚れ、またはドライブの不調かもしれません。取り出して、盤面を拭いてから入れ直してください。</p></>}
         {bad && cd.detail ? <span className="tag">{cd.detail}</span> : null}
@@ -266,11 +267,17 @@ export function CdPage() {
         ))}
       </div>
       <div className="bottom">
-        <button className="icon-btn lg" title="取り出す" aria-label="取り出す" disabled={!!job} onClick={() => api('POST', '/cd/eject').then(syncState)}><Icon name="eject" /></button>
+        {job ? (
+          <button className={`icon-btn lg${cd.eject_after ? ' on' : ''}`} aria-pressed={!!cd.eject_after}
+            title={cd.eject_after ? '取り出しの予約を取り消す' : '終わったら取り出す'} aria-label="終わったら取り出す"
+            onClick={() => api('POST', '/cd/eject_after', { on: !cd.eject_after }).then(syncState)}><Icon name="eject" /></button>
+        ) : <button className="icon-btn lg" title="取り出す" aria-label="取り出す" onClick={() => api('POST', '/cd/eject').then(syncState)}><Icon name="eject" /></button>}
         <div style={{ flex: 1 }}>
           {job ? (
             <button className="btn block progress" style={vars({ '--p': `${job.progress * 100}%` })}>
-              <Icon name="disc" cls="spin" /><span className="num">{job.detail || ''}</span><span className="aux num">{Math.round(job.progress * 100)}%</span>
+              <Icon name="disc" cls="spin" /><span className="num">{job.detail || ''}</span>
+              {cd.eject_after ? <span className="tag">終わったら取り出す</span> : null}
+              <span className="aux num">{Math.round(job.progress * 100)}%</span>
             </button>
           ) : (
             <button className="btn primary block" onClick={async () => {

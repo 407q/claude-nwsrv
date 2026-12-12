@@ -63,8 +63,11 @@ export interface CdRelease {
 }
 
 export interface CdStatus {
-  state: 'none' | 'open' | 'disc' | 'unreadable';
+  state: 'none' | 'open' | 'empty' | 'loading' | 'disc' | 'unreadable';
   drive?: boolean;
+  busy?: boolean;
+  /** An eject is reserved for when the rip in progress ends. */
+  eject_after?: boolean;
   discid?: string;
   reason?: string;
   detail?: string;

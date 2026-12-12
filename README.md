@@ -44,6 +44,8 @@ USB ストレージとして接続する DAP（デジタルオーディオプレ
 | **トレイ（アップロード）**: 書き込むときの形式が「→」の先に出る | **既定 / そのまま / 形式の指定** |
 | ![CD](docs/screenshots/cd.png) | ![CD なし](docs/screenshots/cd-empty.png) |
 | **CD**: 確かめて「トレイに送る」 | **ディスクがない** |
+| ![CD 読み込み中](docs/screenshots/cd-loading.png) | ![終わったら取り出す](docs/screenshots/cd-eject-after.png) |
+| **読み込み中**: トレイを閉じた直後 | **終わったら取り出す**: 取り込み中の取り出しは予約になる |
 | ![初期設定](docs/screenshots/setup.png) | ![DAP なし](docs/screenshots/no-dap.png) |
 | **新しい DAP の初期設定**: 選んだ色がその場で差し色に | **DAP がない**: トレイと CD だけ使える |
 | ![デバイス設定](docs/screenshots/device-settings.png) | ![転送](docs/screenshots/transfer-dialog.png) |
