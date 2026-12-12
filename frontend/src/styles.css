@@ -149,6 +149,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .icon-btn.lg { width: 32px; height: 32px; }
 .icon-btn.danger:hover { color: var(--danger); background: var(--danger-soft); }
 .icon-btn.armed { color: var(--accent-fg); background: var(--danger); }
+.icon-btn.on, .icon-btn.on:hover { color: var(--accent); background: var(--accent-soft); }
 
 .spacer { flex: 1; }
 

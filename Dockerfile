@@ -12,11 +12,12 @@ RUN npm run build
 FROM python:3.12-slim-bookworm
 
 # util-linux: lsblk/mount/umount, exfat/vfat: filesystem helpers,
-# cdparanoia: secure CD-DA extraction, ffmpeg: encoding,
+# cdparanoia: secure CD-DA extraction, eject: last resort for opening the tray,
+# ffmpeg: encoding,
 # tzdata: TZ= in compose.yaml takes effect (backup names use local time).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      util-linux mount udev exfatprogs dosfstools cdparanoia ffmpeg tzdata \
+      util-linux mount udev exfatprogs dosfstools cdparanoia eject ffmpeg tzdata \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
