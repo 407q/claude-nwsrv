@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import art, backup, cd, db, devices, index, jobs, online, ops, paths, search, settings, transcode, tray
+from . import art, backup, cd, db, devices, hub, index, jobs, online, ops, paths, search, settings, transcode, tray, uevent
 from .config import BACKUP_DIR, DATA_DIR, STAGING_DIR, WEB_DIR
 
 VERSION = "0.3"
@@ -19,8 +19,12 @@ db.init()
 
 @asynccontextmanager
 async def lifespan(_app):
+    db.on_change = hub.poke
+    hub.start(state)
+    uevent.start()
     devices.scan()
     devices.start_monitor()
+    cd.start_watcher()
     backup.start_scheduler()
     yield
 
@@ -52,9 +56,17 @@ def _image(file: UploadFile | None, url: str | None) -> bytes:
 
 @app.get("/api/state")
 def state():
-    """Everything that changes on its own; the UI polls this."""
+    """Everything that changes on its own. The UI gets it pushed through
+    /api/events; this is the same thing on request."""
     return {"devices": devices.listing(), "jobs": jobs.listing(), "cd": cd.status(),
             "rev": db.rev, "tray": db.one("SELECT COUNT(*) AS n FROM stage_albums")["n"]}
+
+
+@app.get("/api/events")
+def events():
+    """Server-Sent Events: the state above, sent again whenever it changes."""
+    return StreamingResponse(hub.stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/settings")

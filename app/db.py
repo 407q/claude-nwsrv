@@ -1,7 +1,7 @@
 """SQLite access. One short-lived connection per call, serialised by a lock.
 
-`rev` counts every mutation so the UI can poll one number and refetch only
-when something changed.
+`rev` counts every mutation so the UI can watch one number and refetch only
+when something changed. `on_change` (set by main) hears every bump.
 """
 import sqlite3
 import threading
@@ -14,6 +14,12 @@ from .config import DB_PATH
 SCHEMA_VERSION = 3
 _lock = threading.RLock()
 rev = 0
+on_change = None
+
+
+def _changed():
+    if on_change:
+        on_change()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -155,6 +161,7 @@ def x(sql, args=(), quiet=False):
         n = con.execute(sql, args).rowcount
     if n and not quiet:
         rev += 1
+        _changed()
     return n
 
 
@@ -163,6 +170,7 @@ def many(sql, seq):
     with _lock, _connect() as con:
         con.executemany(sql, seq)
     rev += 1
+    _changed()
 
 
 @contextmanager
@@ -172,6 +180,7 @@ def tx():
     with _lock, _connect() as con:
         yield con
     rev += 1
+    _changed()
 
 
 def columns(table: str) -> list[str]:
@@ -182,6 +191,7 @@ def columns(table: str) -> list[str]:
 def bump():
     global rev
     rev += 1
+    _changed()
 
 
 def new_id():

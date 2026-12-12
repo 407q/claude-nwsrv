@@ -1,6 +1,6 @@
-/* The whole UI state in one store. The server is polled for what changes on its
-   own (devices, jobs, CD, a revision counter); library data is refetched only
-   when the revision moves. */
+/* The whole UI state in one store. The server pushes what changes on its own
+   (devices, jobs, CD, a revision counter) over /api/events; library data is
+   refetched only when the revision moves. */
 import type { ComponentType } from 'react';
 import { create } from 'zustand';
 import type { AlbumDetail, Album, Backup, CdStatus, Device, Formats, Job, Playlist, PlaylistSummary, Settings, Track, TrayAlbum, Upload } from './lib/types';
@@ -112,10 +112,24 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 
 /* ---------------------------------------------------------------- sync */
 let lastState = '';
+let queue: Promise<void> = Promise.resolve();
+let newest: unknown = null;
+
+/** Apply one state snapshot, in order, skipping any that a newer one replaced. */
+export function applyState(st: any): Promise<void> {
+  newest = st;
+  queue = queue.then(() => (newest === st ? apply(st) : undefined)).catch(() => { /* next one will do */ });
+  return queue;
+}
+
+/** Fetch the state now (after an action, or when the view needs fresh data). */
 export async function syncState() {
-  const st = await fetch('/api/state').then((r) => r.json());
+  await applyState(await fetch('/api/state').then((r) => r.json()));
+}
+
+async function apply(st: any) {
   const prevCd = cdJob();
-  // Polling returns the same thing most of the time: only touch the store when it differs.
+  // Only touch the store when something in it differs.
   const sig = JSON.stringify([st.devices, st.jobs, st.cd, st.tray]);
   if (sig !== lastState) { lastState = sig; set({ devices: st.devices, jobs: st.jobs, cd: st.cd, trayCount: st.tray }); }
   let s = S();

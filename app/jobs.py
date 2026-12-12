@@ -7,7 +7,7 @@ import threading
 import time
 import traceback
 
-from . import db
+from . import db, hub
 
 log = logging.getLogger("dapdock.jobs")
 
@@ -25,6 +25,7 @@ class Job:
         self.rec["progress"] = max(0.0, min(1.0, value))
         if detail is not None:
             self.rec["detail"] = detail
+        hub.poke()
 
 
 def lane_lock(lane: str) -> threading.RLock:
@@ -37,6 +38,7 @@ def _worker(lane: str, q: queue.Queue):
         rec, fn = q.get()
         rec["state"] = "running"
         rec["started"] = time.time()
+        hub.poke()
         try:
             with lane_lock(lane):
                 result = fn(Job(rec))
@@ -60,6 +62,7 @@ def submit(lane: str, kind: str, fn, **meta) -> dict:
             threading.Thread(target=_worker, args=(lane, _lanes[lane]), daemon=True,
                              name=f"lane-{lane}").start()
         _lanes[lane].put((rec, fn))
+    hub.poke()
     return rec
 
 
@@ -76,6 +79,7 @@ def dismiss(job_id: str):
         r = _jobs.get(job_id)
         if r and r["state"] in ("done", "error"):
             del _jobs[job_id]
+    hub.poke()
 
 
 def active(lane=None) -> list[dict]:
