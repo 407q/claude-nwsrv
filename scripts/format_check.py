@@ -7,7 +7,7 @@ written to each format read back, that converting between any two formats keeps
 every tag, and that files are brought within what a DAP plays.
 """
 import os
-import sqlite3
+import re
 import struct
 import subprocess
 import sys
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import mutagen  # noqa: E402
 from mutagen.flac import Picture  # noqa: E402
 
-from app import db, tagmap, tags, transcode as tc  # noqa: E402
+from app import db, devices, loudness, tagmap, tags, transcode as tc  # noqa: E402
 
 FLAT = {"title": "雨上がりの坂道", "artist": "Aoi Lane", "album": "Night Drive", "albumartist": "Various",
         "year": "2021", "genre": "City Pop", "composer": "みずの", "track": 3, "disc": 2}
@@ -139,6 +139,49 @@ def main():
     op = tc.convert(files["flac"], "opus:160", d, 24, 96000)
     back = all_of(tc.convert(op, "mp3:320", d))
     check(back["REPLAYGAIN_TRACK_GAIN"] == ["-6.20 dB"], f"gain through Opus and back (got {back.get('REPLAYGAIN_TRACK_GAIN')})")
+    # --- loudness: our gating against ffmpeg's own figure, and the album as one long piece
+    loud = tone("loud.wav", 48000, "-af", "volume='if(lt(t,0.5),0.9,0.05)':eval=frame", "-t", "1")
+    quiet = tone("quiet.flac", 44100, "-af", "volume=0.1")
+    both = WORK / "both.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(loud), "-i", str(quiet), "-filter_complex",
+                    "[1]aresample=48000[b];[0][b]concat=v=0:a=1", str(both)], check=True)
+
+    def reference(p):
+        r = subprocess.run(["ffmpeg", "-i", str(p), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+        return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r)[-1])
+    for p in (loud, quiet, both):
+        got = loudness.integrated(loudness.blocks(p)[0])
+        check(abs(got - reference(p)) < 0.11, f"loudness of {p.name}: {got:.2f}, ffmpeg says {reference(p)}")
+    m = loudness._measure([("a", loud), ("b", quiet)])
+    album = loudness.integrated(loudness.blocks(loud)[0] + loudness.blocks(quiet)[0])
+    check(m["a"]["album_gain"] == m["b"]["album_gain"] == round(-18 - album, 2) and m["a"]["gain"] != m["b"]["gain"], f"album gain ({m})")
+    silent = WORK / "silent.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc", "-t", "1", str(silent)], check=True)
+    check(loudness._measure([("a", silent)])["a"]["gain"] == 0, "silence is left alone")
+    for name, p in files.items():
+        before = {k: v for k, v in all_of(p).items() if "GAIN" not in k and "PEAK" not in k}
+        tags.write_gain(p, -7.25, 0.988, -6.5, 1.0)
+        r = tags.read(p)
+        check(abs(r["gain"] + 7.25) < .01 and abs(r["album_gain"] + 6.5) < .01, f"{name}: gain reads back (got {r['gain']}, {r['album_gain']})")
+        check({k: v for k, v in all_of(p).items() if "GAIN" not in k and "PEAK" not in k} == before, f"{name}: measuring leaves the other tags")
+    # --- a DAP with three volumes, as lsblk and sysfs show an XDP-30R with two cards (one body, one serial)
+    gadget = {"type": "disk", "tran": "usb", "vendor": "Linux", "model": "File-Stor Gadget", "serial": "000000", "fstype": "exfat"}
+    disks = [{**gadget, "name": n, "path": f"/dev/{n}", "uuid": u, "size": s, "label": l} for n, u, s, l in (
+        ("sde", "D37A-9B25", 57_600_000_000, None), ("sdd", "067C-54AC", 12_400_000_000, "XPD-30R"), ("sdf", "2C84-D942", 57_600_000_000, None))]
+    disks += [{**gadget, "name": "sdb", "path": "/dev/sdb", "fstype": None, "size": 0},
+              {**gadget, "name": "sdc", "path": "/dev/sdc", "fstype": None, "children": [
+                  {"name": "sdc1", "path": "/dev/sdc1", "fstype": "vfat", "uuid": None, "label": "WALKMAN", "size": 3_200_000_000}]}]
+    xdp = {"unit": "1-3", "vid": "0746", "pid": "a043", "manufacturer": "O&P Innovations", "product": "XDP-30R", "serial": "000000"}
+    usb = {"sdb": {"unit": "1-1", "vid": "0bda"}, "sdc": {"unit": "1-2", "vid": "054c", "manufacturer": "Sony", "product": "WALKMAN", "serial": "104386"}}
+    devices._lsblk, devices._mounts, devices._probe_uuid = lambda: disks, dict, lambda dev: ""
+    devices._usb_info = lambda n: usb.get(n, xdp)
+    devices._lun = lambda n: {"sdd": 0, "sde": 1, "sdf": 2}.get(n, 0)
+    vols = devices._real_volumes()
+    got = {(v["vendor"], v["model"], v["lun"], v["slots"], v["fs_uuid"]) for v in vols if v["unit"] == "1-3"}
+    check(got == {("Pioneer", "XDP-30R", 0, 3, "067C-54AC"), ("Pioneer", "XDP-30R", 1, 3, "D37A-9B25"), ("Pioneer", "XDP-30R", 2, 3, "2C84-D942")},
+          f"XDP-30R: three volumes of one body (got {got})")
+    check(len({v["key"] for v in vols}) == 4 and all(v["likely_dap"] for v in vols), "every volume has its own key")
+    check([v["slots"] for v in vols if v["unit"] == "1-2"] == [1], "a Walkman is one volume")
     # --- rates stay in their family
     for rate, limit, want in ((352800, 192000, 176400), (176400, 96000, 88200), (88200, 48000, 44100), (384000, 192000, 192000),
                               (96000, 48000, 48000), (192000, 96000, 96000), (44100, 48000, 44100), (2822400, 176400, 176400)):
@@ -188,12 +231,13 @@ def main():
     with db.tx() as con:
         con.execute("INSERT INTO devices (id, created_at, max_rate, max_bits) VALUES ('d', 0, 48000, 16)")
         con.execute("ALTER TABLE devices DROP COLUMN playable")
+        con.execute("ALTER TABLE tracks DROP COLUMN gain")
         con.execute("INSERT INTO albums (id, device_id, key, added_at, updated_at) VALUES ('a', 'd', 'k', 0, 0)")
         con.execute("INSERT INTO tracks (id, device_id, album_id, path, codec, mtime) VALUES ('t', 'd', 'a', 'x.wav', 'WAV', 5), ('u', 'd', 'a', 'x.mp3', 'MP3', 5)")
     db.init()
     can = tc.playable(db.one("SELECT playable FROM devices")["playable"])
     check(can["flac"] == {"rate": 48000, "bits": 16} and can["dsd"]["rate"] == 0, "limits are migrated")
-    check([r["mtime"] for r in db.q("SELECT mtime FROM tracks ORDER BY id")] == [0, 5], "WAV files are read again after the upgrade")
+    check([r["mtime"] for r in db.q("SELECT mtime FROM tracks ORDER BY id")] == [0, 0], "files are read again after the upgrade")
     print(f"ok    formats and tags: {n_ok} checks")
 
 

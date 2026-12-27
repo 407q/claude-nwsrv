@@ -317,17 +317,40 @@ def set_pictures(f, tags, cover: bytes | None, rest: list):
 _GAIN = re.compile(r"\s*([+-]?\d+(?:\.\d+)?)")
 
 
+def gain(tags: dict, what: str) -> float | None:
+    """The ReplayGain value (dB, against -18 LUFS) a file carries for its track or album."""
+    m = _GAIN.match((tags.get(f"REPLAYGAIN_{what}_GAIN") or [""])[0])
+    if m:
+        return float(m[1])
+    try:
+        return round(int(tags[f"R128_{what}_GAIN"][0]) / 256 + 5, 2)
+    except (KeyError, ValueError):
+        return None
+
+
+def _r128(db: float) -> str:
+    # Opus has its own gain tags, against -23 LUFS instead of -18 and in 1/256 dB (RFC 7845).
+    return str(max(-32768, min(32767, round((db - 5) * 256))))
+
+
+def gain_tags(track: float, peak: float, album: float, album_peak: float, opus=False) -> dict:
+    rg = {"REPLAYGAIN_TRACK_GAIN": [f"{track:+.2f} dB"], "REPLAYGAIN_TRACK_PEAK": [f"{peak:.6f}"],
+          "REPLAYGAIN_ALBUM_GAIN": [f"{album:+.2f} dB"], "REPLAYGAIN_ALBUM_PEAK": [f"{album_peak:.6f}"]}
+    if opus:
+        return {**{k: [] for k in rg}, "R128_TRACK_GAIN": [_r128(track)], "R128_ALBUM_GAIN": [_r128(album)]}
+    return rg
+
+
 def for_conversion(src: dict, *, exact: bool, from_opus: bool, to_opus: bool) -> dict:
     """What a file's tags should be after encoding it into another file."""
     out = {k: v for k, v in src.items() if not STREAM.match(k) and (exact or k not in EXACT)}
-    # Opus has its own gain tags, against -23 LUFS instead of -18 and in 1/256 dB (RFC 7845).
     for what in ("TRACK", "ALBUM"):
         rg, r128 = f"REPLAYGAIN_{what}_GAIN", f"R128_{what}_GAIN"
         if to_opus and not from_opus:
             m = _GAIN.match((out.pop(rg, None) or [""])[0])
             out.pop(f"REPLAYGAIN_{what}_PEAK", None)
             if m:
-                out[r128] = [str(max(-32768, min(32767, round((float(m[1]) - 5) * 256))))]
+                out[r128] = [_r128(float(m[1]))]
         elif from_opus and not to_opus:
             try:
                 out.setdefault(rg, [f"{int(out.pop(r128)[0]) / 256 + 5:+.2f} dB"])

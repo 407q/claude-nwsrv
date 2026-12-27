@@ -23,6 +23,9 @@ export const when = (t: number) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+/** Which part of a DAP a volume is; empty when the DAP is a single one. */
+export const slotName = (d: Pick<Device, 'lun' | 'slots'>) => (d.slots < 2 ? '' : d.lun === 0 ? '本体' : d.slots === 2 ? 'SD' : `SD ${d.lun}`);
+export const decibel = (g: number) => `${g < 0 ? '−' : '+'}${Math.abs(g).toFixed(1)} dB`;
 export const devColor = (d: Pick<Device, 'color'> | null | undefined) => (d ? `var(--d${(d.color ?? 0) % 8})` : 'var(--fg-faint)');
 export const fold = (s: string | null | undefined) => (s || '').normalize('NFKC').toLowerCase();
 export const artSrc = (key: string | null | undefined, kind: 'thumb' | 'cover' = 'thumb') => (key ? `/api/art/${key}/${kind}` : undefined);

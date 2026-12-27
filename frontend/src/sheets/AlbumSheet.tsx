@@ -1,7 +1,7 @@
 /* One editor, two back ends (DESIGN.md §11): the same look whether the album is on a DAP or waiting in the tray. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../icons';
-import { artSrc, fmtLabel, fmtTag, gb, mmss } from '../lib/format';
+import { decibel, artSrc, fmtLabel, fmtTag, gb, mmss } from '../lib/format';
 import type { AlbumDetail, Track } from '../lib/types';
 import { formatMenu, playlistMenu, transferMenu } from '../components/menus';
 import { Arm, Cover, Dot, Ed, TipBtn } from '../components/ui';
@@ -267,6 +267,7 @@ function TrackSheet({ sh, a, tid }: { sh: AlbumSheetT; a: AlbumDetail; tid: stri
           {kv('トラック', <Ed value={String(t.track)} placeholder="#" cls="num" save={save('track')} inputMode="numeric" style={{ width: '8ch' }} />)}
           <div className="k" style={{ marginTop: 20 }}>形式</div>
           <div className="v" style={{ marginTop: 20, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}><span className="stat">{fileInfo}</span>{fmtCtl}</div>
+          {t.gain != null ? kv('音量', <div className="v stat" title="ReplayGain">{decibel(t.gain)}{t.album_gain != null ? <span className="faint"> · アルバム {decibel(t.album_gain)}</span> : null}</div>) : null}
           {kv('ファイル', <div className="v mono">{isTray ? t.name : t.path}</div>)}
           {!isTray && t.playlists?.length ? kv('プレイリスト', <div className="chips">{t.playlists.map((p) => (
             <button key={p.id} className="chip" onClick={() => { closeSheet(); setView(`pl:${p.id}`); }}><Icon name="list" />{p.name}</button>

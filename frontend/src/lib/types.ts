@@ -14,6 +14,12 @@ export interface Device {
   label: string;
   fstype: string;
   size: number;
+  /** Which body it is in, and which of that body's volumes it is: 0 the internal memory, then the slots. */
+  unit: string | null;
+  lun: number;
+  slots: number;
+  /** Tracks without a ReplayGain value. */
+  unmeasured: number;
   color: number;
   usage: Usage | null;
   likely_dap?: boolean;
@@ -46,7 +52,7 @@ export type DeviceConfig = Pick<Device, 'default_format' | 'convert_uploads' | '
 
 export interface Job {
   id: string;
-  kind: 'scan' | 'transfer' | 'write' | 'rip' | 'convert' | 'reorganize' | string;
+  kind: 'measure' | 'scan' | 'transfer' | 'write' | 'rip' | 'convert' | 'reorganize' | string;
   lane: string;
   state: 'queued' | 'running' | 'done' | 'error';
   progress: number;
@@ -58,6 +64,8 @@ export interface Job {
   stage_id?: string;
   track?: number;
   finished?: number;
+  /** Stopped on request: over, but not done. */
+  cancelled?: boolean;
 }
 
 export interface CdRelease {
@@ -112,6 +120,8 @@ export interface Track {
   channels?: number;
   bitrate?: number;
   size?: number;
+  gain?: number | null;
+  album_gain?: number | null;
   art: string;
   path?: string;
   name?: string;
@@ -156,6 +166,7 @@ export interface Settings {
   mb_contact: string;
   cd_eject: boolean;
   flac_level: number;
+  measure: boolean;
   default_root: string;
   default_template: string;
   default_playlist_dir: string;

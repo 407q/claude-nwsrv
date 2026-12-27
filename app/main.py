@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import art, backup, cd, db, devices, hub, index, jobs, online, ops, paths, search, settings, transcode, tray, uevent
+from . import art, backup, cd, db, devices, hub, index, jobs, loudness, online, ops, paths, search, settings, transcode, tray, uevent
 from .config import BACKUP_DIR, DATA_DIR, STAGING_DIR, WEB_DIR
 
 VERSION = "0.3"
@@ -158,14 +158,18 @@ def formats():
 
 @app.delete("/api/devices/{device_id}")
 def delete_device(device_id: str):
+    loudness.stop_device(device_id)
     devices.forget(device_id)
     return {"ok": True}
 
 
 @app.post("/api/devices/{device_id}/mount")
 def mount_device(device_id: str):
+    """Mounts this volume and the others in the same DAP."""
     try:
-        devices.mount(device_id)
+        for i in devices.body(device_id):
+            if not devices.mountpoint(i):
+                devices.mount(i)
     except KeyError:
         _404("not connected")
     except RuntimeError as e:
@@ -175,15 +179,32 @@ def mount_device(device_id: str):
 
 @app.post("/api/devices/{device_id}/unmount")
 def unmount_device(device_id: str):
-    if jobs.active(device_id):
-        raise HTTPException(409, "処理中です")
+    """Unmounts all of the DAP this volume is in: the cable cannot be pulled for one of them only."""
     try:
-        with jobs.lane_lock(device_id):
-            devices.unmount(device_id)
+        ids = [i for i in devices.body(device_id) if devices.mountpoint(i)]
+        if any(jobs.active(i) for i in ids):
+            raise HTTPException(409, "処理中です")
+        for i in ids:
+            loudness.stop_device(i)
+        for i in ids:
+            with jobs.lane_lock(i):
+                devices.unmount(i)
     except KeyError:
         _404("not connected")
     except RuntimeError as e:
         raise HTTPException(500, str(e))
+    return {"unmounted": len(ids)}
+
+
+@app.post("/api/devices/{device_id}/measure")
+def measure_device(device_id: str):
+    ops.mountpoint(device_id)
+    return loudness.submit_device(device_id)
+
+
+@app.delete("/api/devices/{device_id}/measure")
+def measure_stop(device_id: str):
+    loudness.stop_device(device_id)
     return {"ok": True}
 
 

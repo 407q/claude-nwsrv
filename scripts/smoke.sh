@@ -12,6 +12,9 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8765}"
 WORK="$(mktemp -d)"
 mkdir -p "$WORK/dap1" "$WORK/dap2"
+# The two are volumes of one body, as the internal memory and the card of a DAP are.
+echo '{"unit":"1-3","lun":0,"slots":2,"model":"Simulated dap1"}' > "$WORK/dap1/.fake-device.json"
+echo '{"unit":"1-3","lun":1,"slots":2,"model":"Simulated dap2"}' > "$WORK/dap2/.fake-device.json"
 URL="http://127.0.0.1:$PORT"
 
 DAPDOCK_DATA="$WORK/data" DAPDOCK_BACKUP_DIR="$WORK/backups" DAPDOCK_MOUNT_ROOT="$WORK/mnt" \

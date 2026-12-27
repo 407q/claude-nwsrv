@@ -9,6 +9,8 @@ simulated DAPs' disks, fuzzy search, and a backup made from all of it.
 Exits non-zero with a message on the first thing that is wrong.
 """
 import json
+import os
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -119,6 +121,34 @@ def main():
     wait_jobs("transfer")
     sent = next(x for x in call("GET", f"/api/devices/{a}/albums") if x["title"] == flac["title"])
     check(sent["codecs"] == "ALAC" and sent["track_count"] == flac["track_count"], f"sent as ALAC (got {sent['codecs']})")
+
+    # Loudness: the tray measures by itself, a DAP on request, and only tags change.
+    left = call("GET", f"/api/tray?device={b}")
+    stage = call("GET", f"/api/tray/{left[0]['id']}")["tracks"]
+    check(all(t["gain"] is not None and t["album_gain"] is not None for t in stage), "the tray measured what came in")
+    dev = lambda i: next(d for d in call("GET", "/api/state")["devices"] if d["id"] == i)
+    check(dev(a)["unmeasured"] == dev(b)["unmeasured"] == 0, "what was written from the tray has its values")
+    if DAP_DIRS:
+        for f in list(DAP_DIRS[1].rglob("*.wav"))[:3]:
+            tmp = f.with_suffix(".tmp.wav")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(f), "-map_metadata", "-1", "-metadata", f"title={f.stem}", str(tmp)], check=True)
+            os.replace(tmp, f)
+        call("POST", f"/api/devices/{b}/scan")
+        wait_jobs("scan")
+        check(dev(b)["unmeasured"] == 3, f"files without values are counted (got {dev(b)['unmeasured']})")
+        call("POST", f"/api/devices/{b}/measure")
+        wait_jobs("measure")
+        check(dev(b)["unmeasured"] == 0, "measuring leaves none")
+        call("POST", f"/api/devices/{b}/scan")
+        wait_jobs("scan")
+        check(dev(b)["unmeasured"] == 0, "the values are in the files")
+
+    # Ejecting one volume ejects the body it is in; mounting brings all of it back.
+    call("POST", f"/api/devices/{b}/unmount")
+    check(not dev(a)["mounted"] and not dev(b)["mounted"], "both volumes of the DAP are unmounted together")
+    call("POST", f"/api/devices/{a}/mount")
+    check(dev(a)["mounted"] and dev(b)["mounted"], "and mounted together")
+    wait_jobs("scan")
 
     # Music in backups, per DAP.
     size = call("GET", "/api/settings")["_info"]

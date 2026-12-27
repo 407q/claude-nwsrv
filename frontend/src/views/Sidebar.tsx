@@ -1,5 +1,5 @@
 import { Icon } from '../icons';
-import { gb, num } from '../lib/format';
+import { gb, num, slotName } from '../lib/format';
 import type { Device } from '../lib/types';
 import { PopRow } from '../components/menus';
 import { Dot, SmallDot, TipBtn } from '../components/ui';
@@ -34,7 +34,7 @@ function DeviceMenu() {
   const dev = useS((s) => s.dev);
   const st = { devices, dev, jobs: [] };
   const reg = connected(st);
-  const cand = candidates(st).sort((a, b) => Number(b.likely_dap) - Number(a.likely_dap));
+  const cand = candidates(st).sort((a, b) => Number(b.likely_dap) - Number(a.likely_dap))   // stable: a body's volumes stay in order;
   const d = useCur();
   return <>
     {reg.map((x) => (
@@ -45,7 +45,7 @@ function DeviceMenu() {
     {cand.length ? <>
       {reg.length ? <div className="sep" /> : null}
       {cand.map((x) => (
-        <PopRow key={x.key} className="row new" lead={<span className="dot new" />} label={[x.vendor, x.model].filter(Boolean).join(' ') || x.label || 'USB'}
+        <PopRow key={x.key} className="row new" lead={<span className="dot new" />} label={<>{[x.vendor, x.model].filter(Boolean).join(' ') || x.label || 'USB'}<span className="faint slot">{slotName(x)}</span></>}
           aux={<Icon name="right" />} onClick={() => setView(`setup:${x.key}`)} />
       ))}
     </> : null}
@@ -113,9 +113,9 @@ function Jobs() {
   const jobs = useS((s) => s.jobs);
   const devices = useS((s) => s.devices);
   const now = Date.now() / 1000;
-  const list = jobs.filter((j) => j.state !== 'done' || now - (j.finished || now) < 4);
+  const list = jobs.filter((j) => !j.cancelled && (j.state !== 'done' || now - (j.finished || now) < 4));
   if (!list.length) return null;
-  const label: Record<string, string> = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み', convert: '変換', reorganize: 'フォルダの整理', backup: 'バックアップ', restore: '書き戻し' };
+  const label: Record<string, string> = { scan: '読み込み', transfer: '転送', write: '書き込み', rip: '取り込み', convert: '変換', reorganize: 'フォルダの整理', measure: '音量', backup: 'バックアップ', restore: '書き戻し' };
   const st = { devices, dev: null, jobs };
   return (
     <div className="jobs">{list.map((j) => {
@@ -125,7 +125,7 @@ function Jobs() {
         <div key={j.id} className={`job ${j.state}`} title={j.error || ''}>
           {/* A transfer shows two dots: from → to, in device colours. */}
           <span className="t">{src ? <SmallDot d={src} mr={2} /> : null}{d ? <SmallDot d={d} /> : null}
-            {j.kind === 'convert' || j.kind === 'reorganize' ? `${label[j.kind]} ${j.title || ''}` : (j.title || label[j.kind] || '')}</span>
+            {j.kind === 'convert' || j.kind === 'reorganize' || j.kind === 'measure' ? `${label[j.kind]} ${j.title || ''}` : (j.title || label[j.kind] || '')}</span>
           {j.state === 'error'
             ? <TipBtn icon="x" title="閉じる" onClick={() => api('DELETE', `/jobs/${j.id}`).then(syncState)} />
             : j.state === 'done' ? <span style={{ color: 'var(--ok)', display: 'flex' }}><Icon name="check" /></span>

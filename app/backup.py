@@ -413,6 +413,8 @@ def restore(name: str) -> dict:
             _insert(con, "playlist_items", items, [c for c in cols["playlist_items"]])
         if devs and "playable" not in devs[0]:
             db.upgrade_rows(con)
+        if any("gain" not in t for d in libs.values() for t in d["tracks"][:1]):
+            db.reread_tracks(con)
     # Mounted DAPs: put back the music they no longer have, then read them again,
     # so the index matches their files and missing playlists are written back.
     devices.scan()

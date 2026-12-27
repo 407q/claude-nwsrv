@@ -28,6 +28,10 @@ class Job:
         hub.poke()
 
 
+    def cancelled(self) -> bool:
+        return bool(self.rec.get("cancel"))
+
+
 def lane_lock(lane: str) -> threading.RLock:
     with _lock:
         return _locks.setdefault(lane, threading.RLock())
@@ -80,6 +84,17 @@ def dismiss(job_id: str):
         if r and r["state"] in ("done", "error"):
             del _jobs[job_id]
     hub.poke()
+
+
+def cancel(lane: str, timeout=15):
+    """Ask the lane's jobs to stop, and wait until they have. Only for jobs that look at `cancelled`."""
+    with _lock:
+        for r in _jobs.values():
+            if r["lane"] == lane and r["state"] in ("queued", "running"):
+                r["cancel"] = True
+    end = time.time() + timeout
+    while active(lane) and time.time() < end:
+        time.sleep(0.05)
 
 
 def active(lane=None) -> list[dict]:

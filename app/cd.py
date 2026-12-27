@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import art, hub, jobs, online, settings, tags, tray, uevent
+from . import art, hub, jobs, loudness, online, settings, tags, tray, uevent
 from .config import CD_DEVICE, DATA_DIR
 
 CDROMREADTOCHDR = 0x5305
@@ -558,6 +558,7 @@ def _do_rip(job, meta: dict):
             log.warning("after rip: %s", e)
         hub.poke()
         nudge()
+    loudness.submit_stage([aid])
     return {"stage_id": aid}
 
 

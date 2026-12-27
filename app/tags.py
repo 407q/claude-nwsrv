@@ -61,7 +61,7 @@ def read(path: Path) -> dict:
     info = {"title": "", "artist": "", "album": "", "albumartist": "", "year": "",
             "genre": "", "composer": "", "track": 0, "disc": 1, "duration": 0.0,
             "codec": Path(path).suffix.lstrip(".").upper(), "sample_rate": 0, "bits": 0,
-            "channels": 0, "bitrate": 0}
+            "channels": 0, "bitrate": 0, "gain": None, "album_gain": None}
     try:
         f, raw = _open(path)
     except Exception:
@@ -76,6 +76,7 @@ def read(path: Path) -> dict:
         composer=_first(t, "COMPOSER"),
         track=_num(_first(t, "TRACKNUMBER", "TRACK")), disc=_num(_first(t, "DISCNUMBER", "DISC")) or 1,
     )
+    info["gain"], info["album_gain"] = tagmap.gain(t, "TRACK"), tagmap.gain(t, "ALBUM")
     i = f.info
     info["duration"] = float(getattr(i, "length", 0) or 0)
     info["sample_rate"] = int(getattr(i, "sample_rate", 0) or 0)
@@ -154,6 +155,16 @@ def write(path: Path, t: dict, art: bytes | None, tracktotal=0, disctotal=1):
     _, rest = tagmap.split_cover(tagmap.pictures(f, raw))
     tagmap.set_pictures(f, raw, art, rest)
     _save(path, f, raw)
+
+
+def write_gain(path: Path, gain: float, peak: float, album_gain: float, album_peak: float):
+    """ReplayGain, in the form the container uses. Nothing else in the file changes."""
+    f, t = _open(path)
+    if f is None:
+        raise RuntimeError(f"cannot read {path.name}")
+    t = _writable(path, f, t)
+    tagmap.put(t, tagmap.gain_tags(gain, peak, album_gain, album_peak, opus=type(f).__name__ == "OggOpus"))
+    _save(path, f, t)
 
 
 LOSSLESS = {"FLAC", "ALAC", "WAV", "AIFF", "APE", "WV"}

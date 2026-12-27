@@ -36,6 +36,9 @@ export function SettingsSheet() {
             <input className="field" defaultValue={s.mb_contact} placeholder="mail@example.com" spellCheck={false} onBlur={(e) => e.target.value !== s.mb_contact && setSetting('mb_contact', e.target.value)} />
           </div>
         </div>
+        <div className="grp"><Gh>トレイ</Gh>
+          <Line label="入ってきた曲の音量を測る" hint="ReplayGain のタグだけを書きます。音は変わりません"><Switch on={s.measure} onChange={(v) => setSetting('measure', v)} /></Line>
+        </div>
         <div className="grp"><Gh>CD</Gh>
           <Line label="FLAC 圧縮レベル" hint="大きいほどファイルが小さく、取り込みが遅くなります。音は同じです">
             <FlacLevel value={s.flac_level} />

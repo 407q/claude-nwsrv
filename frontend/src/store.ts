@@ -1,6 +1,7 @@
 /* The whole UI state in one store. The server pushes what changes on its own
    (devices, jobs, CD, a revision counter) over /api/events; library data is
    refetched only when the revision moves. */
+import { slotName } from './lib/format';
 import type { ComponentType } from 'react';
 import { create } from 'zustand';
 import type { AlbumDetail, Album, Backup, CdStatus, Device, Formats, Job, Playlist, PlaylistSummary, Settings, Track, TrayAlbum, Upload, Playable } from './lib/types';
@@ -16,7 +17,7 @@ export type Sheet =
 export interface Pop { anchor: HTMLElement; Body: ComponentType; up?: boolean; width?: number }
 
 export interface SetupDraft {
-  key: string; nickname: string; color: number; default_format: string; convert_uploads: boolean;
+  key: string; nickname: string; twin?: string; color: number; default_format: string; convert_uploads: boolean;
   music_root: string; path_template: string; playlist_dir: string; playlist_ext: string; playlist_enc: string;
   playlist_paths: string; playlist_sep: string; playable: Playable;
 }
@@ -224,16 +225,27 @@ export const clearSel = () => set({ sel: new Set() });
 
 /* ---------------------------------------------------------------- setup a new DAP */
 export const registeredCount = () => S().devices.filter((d) => d.registered).length;
+/** The first colour no DAP has yet: the colour is how they are told apart. */
+function freeColor() {
+  const used = new Set(S().devices.filter((d) => d.registered).map((d) => d.color % 8));
+  return [0, 1, 2, 3, 4, 5, 6, 7].find((c) => !used.has(c)) ?? registeredCount() % 8;
+}
+const TWIN_FIELDS = ['default_format', 'convert_uploads', 'playable', 'music_root', 'path_template',
+  'playlist_dir', 'playlist_ext', 'playlist_enc', 'playlist_paths', 'playlist_sep'] as const;
 export function startSetup(key: string) {
   const c = S().devices.find((d) => d.key === key);
   if (!c) return;
   const st = S().settings;
+  const slot = c.lun ? slotName(c) : '';
+  // Another volume of the same body is set up already: what it plays and how it files things is the same.
+  const twin = S().devices.find((d) => d.registered && d.unit && d.unit === c.unit);
   set({ setup: {
-    key, nickname: c.model || c.label || 'DAP', color: registeredCount() % 8, default_format: 'keep', convert_uploads: false,
+    key, nickname: [c.model || c.label || 'DAP', slot].filter(Boolean).join(' '), twin: twin?.nickname, color: freeColor(), default_format: 'keep', convert_uploads: false,
     music_root: st?.default_root || 'Music', path_template: st?.default_template || '{albumartist}/{album}/{discprefix}{track:02} {title}',
     playlist_dir: st?.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/',
     
-    playable: Object.fromEntries(Object.keys(S().formats || {}).map((f) => [f, { rate: 0, bits: 0 }])) } });
+    playable: Object.fromEntries(Object.keys(S().formats || {}).map((f) => [f, { rate: 0, bits: 0 }])),
+    ...(twin ? Object.fromEntries(TWIN_FIELDS.map((k) => [k, twin[k]])) : {}) } });
 }
 
 /* ---------------------------------------------------------------- sheet */
@@ -267,7 +279,11 @@ async function refreshOpenAlbum() {
 
 /* ---------------------------------------------------------------- device actions */
 export async function mount(d: Device) { await api('POST', `/devices/${d.id}/mount`); syncState(); }
-export async function unmount(d: Device) { await api('POST', `/devices/${d.id}/unmount`); toast(d.nickname); syncState(); }
+export async function unmount(d: Device) {
+  await api('POST', `/devices/${d.id}/unmount`);
+  // Every volume of the body is unmounted by now, so the message is about the body.
+  toast(`${d.slots > 1 ? d.model || d.nickname : d.nickname} を抜いて大丈夫です`); syncState();
+}
 
 export function applyTheme(t: string) {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;

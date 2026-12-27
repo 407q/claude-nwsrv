@@ -8,7 +8,7 @@ from pathlib import Path
 
 import tempfile
 
-from . import art, db, index, jobs, ops, paths, tags, transcode
+from . import art, db, index, jobs, loudness, ops, settings, paths, tags, transcode
 from .config import DATA_DIR
 from .config import STAGING_DIR
 
@@ -51,12 +51,12 @@ def add_file(aid: str, src: Path, meta: dict, name="") -> str:
     dst = album_dir(aid) / f"{tid}.{ext}"
     shutil.move(str(src), str(dst))
     db.x("""INSERT INTO stage_tracks (id, album_id, ext, disc, track, title, artist, composer, duration,
-            codec, sample_rate, bits, channels, bitrate, size, art, name)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            codec, sample_rate, bits, channels, bitrate, size, art, name, gain, album_gain)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
          (tid, aid, ext, meta.get("disc") or 1, meta.get("track") or 0, meta.get("title", ""),
           meta.get("artist", ""), meta.get("composer", ""), meta.get("duration", 0), meta.get("codec", ""),
           meta.get("sample_rate", 0), meta.get("bits", 0), meta.get("channels", 0), meta.get("bitrate", 0),
-          dst.stat().st_size, meta.get("art", ""), name))
+          dst.stat().st_size, meta.get("art", ""), name, meta.get("gain"), meta.get("album_gain")))
     return tid
 
 
@@ -108,6 +108,7 @@ def ingest(files: list[tuple[str, Path]]) -> list[str]:
             if key_art:
                 db.x("UPDATE stage_albums SET art = ? WHERE id = ?", (key_art, aid))
         out.append(aid)
+    loudness.submit_stage(out)
     return out
 
 
@@ -181,6 +182,8 @@ def plan(a: dict, dev: dict) -> list[str]:
 
 
 def _commit(job, aid: str, device_id: str):
+    if settings.get("measure"):
+        loudness.measure_stage(aid)     # usually done by now; otherwise this waits for it, or does it
     a = get(aid)
     if not a:
         raise RuntimeError("gone")

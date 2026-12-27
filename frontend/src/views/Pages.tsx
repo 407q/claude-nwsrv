@@ -1,6 +1,6 @@
 /* Pages outside the library: no DAP, setting up a new one, the tray, the CD. */
 import { Icon } from '../icons';
-import { fmtLabel, gb, mmss, vars } from '../lib/format';
+import { fmtLabel, gb, mmss, slotName, vars } from '../lib/format';
 import type { DeviceConfig, TrayAlbum } from '../lib/types';
 import { FormatSection, PathSection, PlaylistSection } from '../components/DeviceSections';
 import { PlayableSection } from '../components/PlayableSection';
@@ -26,7 +26,7 @@ export function NoDevice() {
         <div className="cands">{cands.map((c) => (
           <button key={c.key} className="cand" onClick={() => setView(`setup:${c.key}`)}>
             <span className="dot new" />
-            <span><div className="t">{[c.vendor, c.model].filter(Boolean).join(' ') || c.label || 'USB'}</div>
+            <span><div className="t">{[c.vendor, c.model].filter(Boolean).join(' ') || c.label || 'USB'}<span className="faint slot">{slotName(c)}</span></div>
               <div className="s num">{[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}</div></span>
             <Icon name="right" />
           </button>
@@ -57,7 +57,8 @@ export function Setup({ k }: { k: string }) {
               <input className="ed h1" value={s.nickname} placeholder="DAP" spellCheck={false} aria-label="名前" autoFocus
                 onChange={(e) => upd({ nickname: e.target.value })} />
               <div className="sub">{[c.vendor, c.model].filter(Boolean).join(' ')}
-                <span className="faint num">{`  ${[c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`}</span></div>
+                <span className="faint num">{`  ${[slotName(c), c.fstype, c.label, c.size ? gb(c.size) : ''].filter(Boolean).join(' · ')}`}</span></div>
+              {s.twin ? <div className="sub twin"><Icon name="check" />{s.twin} と同じ設定</div> : null}
             </div>
           </div>
           <div className="section swatches">{Array.from({ length: 8 }, (_, i) => (
@@ -146,6 +147,7 @@ export function TrayView() {
         ))}
         {list.map((a: TrayAlbum) => {
           const job = jobs.find((j) => j.stage_id === a.id && (j.state === 'running' || j.state === 'queued'));
+          const writing = !!job && job.kind !== 'measure';   // measuring does not have to end first
           return (
             <div key={a.id} className="trow" role="button" tabIndex={0} onClick={(e) => { if (!(e.target as Element).closest('button')) openTrayAlbum(a.id); }}>
               <div className="cv"><Cover art={a.art} /></div>
@@ -160,7 +162,7 @@ export function TrayView() {
                 {job ? <div className="bar"><i style={{ width: `${job.progress * 100}%` }} /></div> : null}
               </div>
               <Arm title="トレイから捨てる" icon="trash" onCommit={async () => { await api('DELETE', `/tray/${a.id}`); syncState(); }} />
-              <WriteBtn a={a} busy={!!job} />
+              <WriteBtn a={a} busy={writing} />
             </div>
           );
         })}

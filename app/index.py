@@ -98,16 +98,16 @@ def index_file(device_id: str, mp: Path, rel: str) -> str:
     row = db.one("SELECT id FROM tracks WHERE device_id = ? AND path = ?", (device_id, rel))
     vals = (album_id, info["disc"], info["track"], info["title"], artist, info["composer"],
             info["duration"], info["codec"], info["sample_rate"], info["bits"], info["channels"],
-            info["bitrate"], st.st_size, st.st_mtime, art_key)
+            info["bitrate"], st.st_size, st.st_mtime, art_key, info["gain"], info["album_gain"])
     if row:
         db.x("""UPDATE tracks SET album_id=?, disc=?, track=?, title=?, artist=?, composer=?, duration=?,
-                codec=?, sample_rate=?, bits=?, channels=?, bitrate=?, size=?, mtime=?, art=? WHERE id = ?""",
+                codec=?, sample_rate=?, bits=?, channels=?, bitrate=?, size=?, mtime=?, art=?, gain=?, album_gain=? WHERE id = ?""",
              (*vals, row["id"]))
         return row["id"]
     tid = db.new_id()
     db.x("""INSERT INTO tracks (album_id, disc, track, title, artist, composer, duration, codec,
-            sample_rate, bits, channels, bitrate, size, mtime, art, id, device_id, path)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (*vals, tid, device_id, rel))
+            sample_rate, bits, channels, bitrate, size, mtime, art, gain, album_gain, id, device_id, path)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (*vals, tid, device_id, rel))
     return tid
 
 
