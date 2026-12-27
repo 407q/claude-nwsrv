@@ -2,6 +2,7 @@ import { Icon } from '../icons';
 import { ago, devColor, gb, num, vars } from '../lib/format';
 import type { DeviceConfig } from '../lib/types';
 import { FormatSection, PathSection, PlaylistSection } from '../components/DeviceSections';
+import { PlayableSection } from '../components/PlayableSection';
 import { Arm, Dot, Ed, Gh, Line, Switch } from '../components/ui';
 import { api, closeSheet, devById, mount, openSheet, set, syncState, unmount, useS } from '../store';
 import { SheetBody } from './AlbumSheet';
@@ -43,6 +44,7 @@ export function DeviceSheet({ id }: { id: string }) {
             <button key={i} className="sw" style={vars({ '--c': `var(--d${i})` })} aria-pressed={d.color === i} aria-label={`色 ${i + 1}`} onClick={() => patch({ color: i })} />
           ))}</div>
         </div>
+        <PlayableSection d={d} set={patch} />
         <FormatSection d={d} set={setK} />
         <PathSection d={d} set={setK} deviceId={d.id} />
         <PlaylistSection d={d} set={setK} deviceId={d.id} />

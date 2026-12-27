@@ -3,7 +3,7 @@
    refetched only when the revision moves. */
 import type { ComponentType } from 'react';
 import { create } from 'zustand';
-import type { AlbumDetail, Album, Backup, CdStatus, Device, Formats, Job, Playlist, PlaylistSummary, Settings, Track, TrayAlbum, Upload } from './lib/types';
+import type { AlbumDetail, Album, Backup, CdStatus, Device, Formats, Job, Playlist, PlaylistSummary, Settings, Track, TrayAlbum, Upload, Playable } from './lib/types';
 
 export const LIB_VIEWS = ['albums', 'artists', 'songs', 'genres', 'playlists'];
 
@@ -18,7 +18,7 @@ export interface Pop { anchor: HTMLElement; Body: ComponentType; up?: boolean; w
 export interface SetupDraft {
   key: string; nickname: string; color: number; default_format: string; convert_uploads: boolean;
   music_root: string; path_template: string; playlist_dir: string; playlist_ext: string; playlist_enc: string;
-  playlist_paths: string; playlist_sep: string; max_rate: number; max_bits: number;
+  playlist_paths: string; playlist_sep: string; playable: Playable;
 }
 
 export interface CdEdit {
@@ -153,7 +153,7 @@ export async function refreshData() {
   const get = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : null));
   const s = S();
   const out: Partial<State> = {};
-  const tasks: Promise<unknown>[] = [get('/api/tray').then((x) => (out.trayList = x || []))];
+  const tasks: Promise<unknown>[] = [get(`/api/tray?device=${cur()?.id || ''}`).then((x) => (out.trayList = x || []))];
   const d = cur();
   if (d) {
     tasks.push(get(`/api/devices/${d.id}/albums`).then((x) => (out.albums = x || [])));
@@ -232,7 +232,8 @@ export function startSetup(key: string) {
     key, nickname: c.model || c.label || 'DAP', color: registeredCount() % 8, default_format: 'keep', convert_uploads: false,
     music_root: st?.default_root || 'Music', path_template: st?.default_template || '{albumartist}/{album}/{discprefix}{track:02} {title}',
     playlist_dir: st?.default_playlist_dir || 'Playlists', playlist_ext: 'm3u8', playlist_enc: 'utf-8', playlist_paths: 'relative', playlist_sep: '/',
-    max_rate: 0, max_bits: 0 } });
+    
+    playable: Object.fromEntries(Object.keys(S().formats || {}).map((f) => [f, { rate: 0, bits: 0 }])) } });
 }
 
 /* ---------------------------------------------------------------- sheet */

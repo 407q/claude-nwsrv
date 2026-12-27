@@ -57,7 +57,7 @@ function picker(accept: string, cb: (files: FileList) => void, folder = false) {
 }
 
 export function pickFiles(folder = false) {
-  picker('audio/*,.flac,.dsf,.dff,.ape,.wv,.opus,.m4a,image/*',
+  picker('audio/*,.flac,.wav,.aif,.aiff,.dsf,.dff,.ape,.wv,.opus,.m4a,image/*',
     (fl) => upload([...fl].map((f) => [f, f.webkitRelativePath || f.name])), folder);
 }
 

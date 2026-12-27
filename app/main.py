@@ -23,6 +23,7 @@ async def lifespan(_app):
     hub.start(state)
     uevent.start()
     devices.scan()
+    devices.reread_stale()
     devices.start_monitor()
     cd.start_watcher()
     backup.start_scheduler()
@@ -76,7 +77,7 @@ def get_settings():
     tray_bytes = sum(p.stat().st_size for p in STAGING_DIR.rglob("*") if p.is_file())
     return {**data, "_info": {"data_dir": str(DATA_DIR), "free": usage.free, "tray_bytes": tray_bytes,
                               "cd_drive": cd.drive_present(), "version": VERSION,
-                              "art_bytes": backup.art_bytes(), "music_bytes": backup.music_bytes(),
+                              "art_bytes": backup.art_bytes(), **backup.music_sizes(),
                               "backup_dir": str(BACKUP_DIR), "backup_free": shutil.disk_usage(BACKUP_DIR).free}}
 
 
@@ -90,7 +91,7 @@ def patch_settings(body: dict = Body(...)):
 
 DEVICE_FIELDS = {"nickname", "color", "music_root", "path_template", "automount", "default_format",
                  "convert_uploads", "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths",
-                 "max_rate", "max_bits"}
+                 "playable", "backup_music"}
 PLAYLIST_FORMAT = {"playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths"}
 CHOICES = {"playlist_sep": ("/", "\\"), "playlist_ext": ("m3u8", "m3u"),
            "playlist_enc": ("utf-8", "utf-8-sig", "cp932"), "playlist_paths": ("relative", "absolute")}
@@ -98,7 +99,7 @@ CHOICES = {"playlist_sep": ("/", "\\"), "playlist_ext": ("m3u8", "m3u"),
 
 def _clean_device(body: dict) -> dict:
     body = {k: v for k, v in body.items() if k in DEVICE_FIELDS}
-    for k in ("automount", "convert_uploads"):
+    for k in ("automount", "convert_uploads", "backup_music"):
         if k in body:
             body[k] = 1 if body[k] else 0
     for k in ("music_root", "playlist_dir"):
@@ -109,12 +110,8 @@ def _clean_device(body: dict) -> dict:
             del body[k]
     if "default_format" in body:
         body["default_format"] = transcode.normalize(body["default_format"])
-    for k in ("max_rate", "max_bits"):
-        if k in body:
-            try:
-                body[k] = max(0, int(body[k] or 0))
-            except (TypeError, ValueError):
-                del body[k]
+    if "playable" in body:
+        body["playable"] = transcode.store_playable(body["playable"])
     return body
 
 
@@ -417,6 +414,12 @@ def delete_playlist(pid: str):
 
 # ------------------------------------------------------------------ transfer between DAPs
 
+@app.post("/api/transfer/preview")
+def transfer_preview(body: dict = Body(...)):
+    db.one("SELECT id FROM devices WHERE id = ?", (body.get("to"),)) or _404()
+    return ops.transfer_preview(body["to"], body.get("albums") or [], body.get("tracks") or [], body.get("playlists") or [])
+
+
 @app.post("/api/transfer")
 def transfer(body: dict = Body(...)):
     src, dst = body.get("from"), body.get("to")
@@ -447,8 +450,13 @@ def upload(files: list[UploadFile] = File(...), paths_: list[str] = Form(default
 
 
 @app.get("/api/tray")
-def tray_list():
+def tray_list(device: str = ""):
+    """`plan` per album: what its files will be written as on that DAP."""
     out = tray.listing()
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (device,)) if device else None
+    if dev:
+        for a in out:
+            a["plan"] = tray.plan(tray.get(a["id"]), dev)
     artists = {}
     for r in db.q("SELECT album_id, artist FROM stage_tracks ORDER BY disc, track"):
         artists.setdefault(r["album_id"], []).append(r["artist"])

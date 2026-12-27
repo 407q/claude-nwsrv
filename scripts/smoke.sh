@@ -40,6 +40,7 @@ for _ in $(seq 60); do
   sleep 1
 done
 
+python scripts/format_check.py
 python scripts/demo_seed.py "$URL"
 python scripts/smoke_check.py "$URL" "$WORK/dap1" "$WORK/dap2"
 

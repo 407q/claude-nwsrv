@@ -876,9 +876,6 @@ button.fmt:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-muted)
 .dialog .opt svg.i { color: var(--oc); }
 .dialog .opt:hover { background: color-mix(in srgb, var(--oc) 8%, transparent); }
 .dialog .opt:focus-visible { outline: 2px solid var(--oc); outline-offset: 2px; }
-.seg.kHz::after, .seg.bit::after { font-size: 11px; color: var(--fg-faint); align-self: center; padding: 0 6px 0 2px; }
-.seg.kHz::after { content: "kHz"; }
-.seg.bit::after { content: "bit"; }
 .tag svg.i { width: 11px; height: 11px; vertical-align: -1px; }
 
 /* §18: dependency by indentation; counts and previews instead of sentences */
@@ -913,3 +910,41 @@ button.fmt:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-muted)
   .brow .what { grid-column: 1 / -1; grid-row: 2; }
   .brow .size { display: none; }
 }
+
+/* ------------------------------------------------------------ playable formats (§15) */
+.plays { display: grid; grid-template-columns: minmax(96px, 1.6fr) repeat(7, minmax(0, 1fr)) 34px repeat(3, minmax(0, .8fr)) 22px;
+  align-items: center; row-gap: 2px; }
+.plays .ax { font-size: 11px; color: var(--fg-faint); text-align: center; }
+.plays .ax.num { color: var(--fg-muted); }
+.plays .ax.num, .plays .ax.head { padding-bottom: 4px; }
+.plays .ax.unit { text-align: left; padding-left: 5px; }
+.plays .fm { grid-column: 1; display: flex; align-items: center; gap: 8px; height: 30px; font-size: 14px; text-align: left; }
+.plays .fm .box { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center;
+  box-shadow: inset 0 0 0 1px var(--border-strong); }
+.plays .fm .box svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
+.plays .fm[aria-checked="true"] .box { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
+.plays .fm[aria-checked="false"] { color: var(--fg-faint); }
+/* The button fills the row for the finger; only the bar inside it is drawn. */
+.plays .cell { height: 30px; position: relative; font-size: 11px; color: var(--fg-muted); }
+.plays .cell::before { content: ""; position: absolute; inset: 7px 1px 7px 0; background: var(--hover); z-index: 0; transition: background var(--fast); }
+.plays .cell.first::before { border-radius: 4px 0 0 4px; }
+.plays .cell.last::before { border-radius: 0 4px 4px 0; }
+.plays .cell.in::before { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.plays .cell[aria-pressed="true"]::before { background: var(--accent); }
+.plays .cell:hover::before { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.plays .cell[aria-pressed="true"] { color: var(--accent-fg); }
+.plays .cell { isolation: isolate; }
+.plays .cell::before { z-index: -1; }
+.plays .eol { grid-column: 13; }
+.plays-else { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 8px; margin-top: 12px; font-size: 13px; color: var(--fg-muted); }
+.plays-else .sep { color: var(--fg-faint); }
+.plays-else b { color: var(--fg); font-weight: 500; }
+@media (max-width: 760px) {
+  .plays { grid-template-columns: 90px repeat(7, minmax(0, 1fr)) 26px repeat(3, minmax(0, .8fr)) 16px; }
+  .plays .ax { font-size: 10px; }
+  .plays .ax.unit { padding-left: 3px; }
+}
+.bk-dev { display: flex; align-items: center; gap: 8px; }
+.bk-dev .num { font-size: 12px; }
+.dialog .opt { height: auto; min-height: 48px; padding: 8px 16px; }
+.dialog .opt small { display: block; font-size: 12px; color: var(--fg-muted); }

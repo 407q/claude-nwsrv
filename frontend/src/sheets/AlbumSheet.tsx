@@ -121,7 +121,7 @@ export function AlbumSheet({ sh }: { sh: AlbumSheetT }) {
             <button className="btn outline" disabled={ro} onClick={(e) => playlistMenu(e.currentTarget, { album_ids: [a.id] })}><Icon name="listPlus" />プレイリスト</button>
             <button className="btn outline" disabled={ro} onClick={(e) => formatMenu(e.currentTarget, '', async (spec) => {
               await api('POST', `/albums/${a.id}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
-            }, { keep: false })}><Icon name="wave" />形式</button>
+            }, { keep: false, can: cur()?.playable })}><Icon name="wave" />形式</button>
           </div>
         )}
         <div className="tracks" id="tracks"><TrackRows a={a} ro={ro} isTray={isTray} /></div>
@@ -220,10 +220,10 @@ function TrackSheet({ sh, a, tid }: { sh: AlbumSheetT; a: AlbumDetail; tid: stri
   const fmtCtl = isTray
     ? <button className={`fmt${t.format ? ' set' : ''}`} style={{ marginLeft: 8 }} onClick={(e) => formatMenu(e.currentTarget, t.format || 'auto', async (v) => {
       setAlbum(await src.patchTrack(tid, { format: v === 'auto' ? '' : v }));
-    }, { auto: `アルバムに従う（${trayFormat(a)}）` })}>{t.format ? fmtLabel(t.format) : <span className="from">アルバムに従う</span>}<Icon name="updown" /></button>
+    }, { auto: `アルバムに従う（${trayFormat(a)}）`, can: cur()?.playable })}>{t.format ? fmtLabel(t.format) : <span className="from">アルバムに従う</span>}<Icon name="updown" /></button>
     : ro ? null : <button className="fmt" style={{ marginLeft: 8 }} onClick={(e) => formatMenu(e.currentTarget, '', async (spec) => {
       await api('POST', `/tracks/${tid}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
-    }, { keep: false })}>変える<Icon name="updown" /></button>;
+    }, { keep: false, can: cur()?.playable })}>変える<Icon name="updown" /></button>;
   return (
     <SheetBody foot={ro ? null : <>
       <Arm title="曲を削除" icon="trash" onCommit={async () => {

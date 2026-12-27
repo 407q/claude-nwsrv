@@ -3,6 +3,7 @@ import { Icon } from '../icons';
 import { fmtLabel, gb, mmss, vars } from '../lib/format';
 import type { DeviceConfig, TrayAlbum } from '../lib/types';
 import { FormatSection, PathSection, PlaylistSection } from '../components/DeviceSections';
+import { PlayableSection } from '../components/PlayableSection';
 import { formatMenu } from '../components/menus';
 import { Arm, Cover, Ed } from '../components/ui';
 import {
@@ -63,6 +64,7 @@ export function Setup({ k }: { k: string }) {
             <button key={i} className="sw" style={vars({ '--c': `var(--d${i})` })} aria-pressed={s.color === i} aria-label={`色 ${i + 1}`} onClick={() => upd({ color: i })} />
           ))}</div>
         </div>
+        <PlayableSection d={s} set={upd} />
         <FormatSection d={s} set={setK} />
         <PathSection d={s} set={setK} deviceId={null} />
         <PlaylistSection d={s} set={setK} deviceId={null} />
@@ -80,20 +82,24 @@ export function Setup({ k }: { k: string }) {
 }
 
 /* ---------------------------------------------------------------- tray (the upload UI) */
-export function trayFormat(a: { format?: string }) {
+export function trayFormat(a: { id?: string; format?: string }) {
   const d = cur();
+  // The server's answer when there is one: it knows which files the DAP cannot play as they are.
+  const plan = d && S().trayList.find((t) => t.id === a.id)?.plan;
+  if (plan?.length) return plan.map(fmtLabel).join(' + ');
   const auto = d ? (d.convert_uploads ? fmtLabel(d.default_format) : 'そのまま') : '—';
   return a.format && a.format !== 'auto' ? fmtLabel(a.format) : auto;
 }
 
-export function FmtChip({ a, onPick }: { a: { format?: string }; onPick: (v: string) => void }) {
+export function FmtChip({ a, onPick }: { a: { id: string; format?: string }; onPick: (v: string) => void }) {
   const d = useCur();
+  useS((s) => s.trayList);
   const explicit = a.format && a.format !== 'auto';
   return (
     <button className={`fmt${explicit ? ' set' : ''}`} title="形式" onClick={(e) => {
       e.stopPropagation();
       formatMenu(e.currentTarget, a.format || 'auto', onPick,
-        { auto: d ? (d.convert_uploads ? `${d.nickname}: ${fmtLabel(d.default_format)}` : `${d.nickname}: そのまま`) : 'デバイスに従う' });
+        { auto: d ? (d.convert_uploads ? `${d.nickname}: ${fmtLabel(d.default_format)}` : `${d.nickname}: そのまま`) : 'デバイスに従う', can: d?.playable });
     }}>
       {explicit ? null : <span className="from">既定</span>}{trayFormat(a)}
     </button>

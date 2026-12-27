@@ -170,6 +170,16 @@ def effective_format(a: dict, t: dict, dev: dict):
     return "keep", False
 
 
+def plan(a: dict, dev: dict) -> list[str]:
+    """What the album's tracks will be written as on this DAP, "keep" for the ones that go as they are."""
+    can = transcode.playable(dev["playable"])
+    out = {}
+    for t in a["tracks"]:
+        spec, explicit = effective_format(a, t, dev)
+        out[transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], can, dev["default_format"])] = 1
+    return list(out)
+
+
 def _commit(job, aid: str, device_id: str):
     a = get(aid)
     if not a:
@@ -190,6 +200,7 @@ def _commit(job, aid: str, device_id: str):
     dt = max(t["disc"] for t in a["tracks"])
     album_art = art.read(a["art"])
     pa = {**a, "albumartist": index.path_artist(a["albumartist"], [t["artist"] for t in a["tracks"]])}
+    can = transcode.playable(dev["playable"])
     done, album_id = 0, None
     work = Path(tempfile.mkdtemp(prefix="write-", dir=DATA_DIR))
     try:
@@ -197,9 +208,9 @@ def _commit(job, aid: str, device_id: str):
             job.progress(done / total, f"{i + 1}/{len(trs)}")
             src = file_of(t)
             spec, explicit = effective_format(a, t, dev)
-            target = transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], ops.limits(dev))
+            target = transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], can, dev["default_format"])
             if target != "keep":
-                src = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], ops.limits(dev))
+                src = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], can)
             ext = src.suffix.lstrip(".").lower()
             tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
             tags.write(src, ops.flat_tags(a, t), art.read(t["art"]) if t["art"] else album_art, tt, dt)

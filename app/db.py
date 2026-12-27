@@ -38,8 +38,10 @@ CREATE TABLE IF NOT EXISTS devices (
   playlist_paths TEXT NOT NULL DEFAULT 'relative',
   default_format TEXT NOT NULL DEFAULT 'keep',
   convert_uploads INTEGER NOT NULL DEFAULT 0,
-  max_rate INTEGER NOT NULL DEFAULT 0,
+  max_rate INTEGER NOT NULL DEFAULT 0,      -- no longer used: see playable
   max_bits INTEGER NOT NULL DEFAULT 0,
+  playable TEXT NOT NULL DEFAULT '',        -- what it plays, per format (transcode.py); '' = everything
+  backup_music INTEGER NOT NULL DEFAULT 1,  -- its music goes into backups
   automount INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL, last_seen REAL, scanned_at REAL,
   usage_total INTEGER NOT NULL DEFAULT 0, usage_used INTEGER NOT NULL DEFAULT 0
@@ -114,9 +116,21 @@ CREATE INDEX IF NOT EXISTS stage_tracks_album ON stage_tracks(album_id, disc, tr
 ADDED_COLUMNS = [
     ("devices", "max_rate", "INTEGER NOT NULL DEFAULT 0"),
     ("devices", "max_bits", "INTEGER NOT NULL DEFAULT 0"),
+    ("devices", "playable", "TEXT NOT NULL DEFAULT ''"),
+    ("devices", "backup_music", "INTEGER NOT NULL DEFAULT 1"),
     # Set by a restore: write the file back if the DAP no longer has it.
     ("playlists", "restored", "INTEGER NOT NULL DEFAULT 0"),
 ]
+
+
+def upgrade_rows(con):
+    """Bring rows written before `playable` existed up to date: from an old database, or an old backup."""
+    from . import transcode
+    for d in con.execute("SELECT id, max_rate, max_bits FROM devices WHERE max_rate > 0 OR max_bits > 0").fetchall():
+        con.execute("UPDATE devices SET playable = ?, max_rate = 0, max_bits = 0 WHERE id = ?",
+                    (transcode.from_limits(d["max_rate"], d["max_bits"]), d["id"]))
+    # The tags of these used to be read as empty: have the next scan read the files again.
+    con.execute("UPDATE tracks SET mtime = 0 WHERE codec IN ('WAV', 'AIFF', 'DSF', 'DFF')")
 
 
 def _connect():
@@ -139,10 +153,14 @@ def init():
             con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         con.executescript(SCHEMA)
         # Columns added after a schema version shipped: add in place, keep the data.
+        added = set()
         for table, col, ddl in ADDED_COLUMNS:
             cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}
             if col not in cols:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+                added.add(col)
+        if "playable" in added:
+            upgrade_rows(con)
 
 
 def q(sql, args=()):

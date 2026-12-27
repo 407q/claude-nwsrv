@@ -31,12 +31,17 @@ export interface Device {
   playlist_ext: string;
   playlist_enc: string;
   playlist_paths: string;
-  max_rate: number;
-  max_bits: number;
+  playable: Playable;
+  backup_music: boolean;
 }
 
+/** 0 = no limit. */
+export interface Limit { rate: number; bits: number }
+/** Formats a DAP plays, with their limits. One that is missing does not play. */
+export type Playable = Record<string, Limit>;
+
 /** Device settings that the setup page and the device sheet both edit. */
-export type DeviceConfig = Pick<Device, 'default_format' | 'convert_uploads' | 'max_rate' | 'max_bits' | 'music_root'
+export type DeviceConfig = Pick<Device, 'default_format' | 'convert_uploads' | 'playable' | 'music_root'
   | 'path_template' | 'playlist_dir' | 'playlist_sep' | 'playlist_ext' | 'playlist_enc' | 'playlist_paths'>;
 
 export interface Job {
@@ -130,6 +135,8 @@ export interface TrayAlbum extends AlbumDetail {
   source: string;
   format: string;
   size: number;
+  /** What its files will be written as on the current DAP ("keep": as they are). */
+  plan?: string[];
 }
 
 export interface PlaylistSummary {
@@ -159,10 +166,12 @@ export interface Settings {
   backup_art: boolean;
   backup_level: 'fast' | 'normal' | 'max';
   _info: { data_dir: string; free: number; tray_bytes: number; cd_drive: boolean; version: string; art_bytes: number; music_bytes: number;
+    music_by_device: Record<string, number>;
     backup_dir: string; backup_free: number };
 }
 
-export type Formats = Record<string, { label: string; lossless: boolean; q: string[] }>;
+export interface FormatInfo { label: string; lossless: boolean; q: string[]; default: string; encode: boolean; rates: number[]; bits: number[] }
+export type Formats = Record<string, FormatInfo>;
 
 export interface Backup {
   name: string;

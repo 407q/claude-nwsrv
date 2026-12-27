@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import db, hub, index, jobs, settings, uevent
+from . import db, hub, index, jobs, settings, transcode, uevent
 from .config import FAKE_DEVICES, MOUNT_ROOT, SCAN_INTERVAL
 
 log = logging.getLogger("dapdock.devices")
@@ -43,11 +43,12 @@ DAP_VENDORS = {
     "04e8": "Samsung",
     "0e79": "Archos",
     "041e": "Creative",
-    "0b70": "Onkyo",
-    "0411": "Pioneer",
+    "0746": "Onkyo",
+    "08e4": "Pioneer",
 }
 DAP_HINTS = ("walkman", "dap", "player", "audio", "music", "fiio", "hiby",
-             "shanling", "ibasso", "astell", "cayin", "nw-", "zx", "mp3")
+             "shanling", "ibasso", "astell", "cayin", "nw-", "zx", "mp3",
+             "pioneer", "xdp-", "onkyo", "dp-s1", "dp-x1")
 
 _lock = threading.RLock()
 _volumes: dict[str, dict] = {}      # key -> volume (connected now)
@@ -297,6 +298,15 @@ def _usage(path):
         return None
 
 
+def reread_stale():
+    """After an upgrade some files must be read again (db.upgrade_rows). Mounting a DAP does
+    that; this is for one that was mounted already. Its blank tags must not reach an edit."""
+    for d in db.q("SELECT DISTINCT device_id AS id FROM tracks WHERE mtime = 0"):
+        mp = mountpoint(d["id"])
+        if mp:
+            request_scan(d["id"], Path(mp))
+
+
 def request_scan(device_id: str, mp: Path):
     """Re-read the DAP's contents in the background (skips unchanged files)."""
     if any(j["kind"] == "scan" for j in jobs.active(device_id)):
@@ -317,6 +327,7 @@ def listing() -> list[dict]:
         mp = v.get("system_mount") if v else None
         out.append({
             **r, "automount": bool(r["automount"]), "convert_uploads": bool(r["convert_uploads"]), "registered": True,
+            "backup_music": bool(r["backup_music"]), "playable": transcode.playable(r["playable"]),
             "connected": v is not None, "mounted": bool(mp),
             "key": v["key"] if v else None, "fstype": v["fstype"] if v else "",
             "label": v["label"] if v else "", "size": v["size"] if v else 0,
@@ -356,7 +367,7 @@ def register(key: str, fields: dict | None = None) -> str:
     if fields:
         allowed = {"color", "music_root", "path_template", "default_format", "convert_uploads",
                    "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths", "automount",
-                   "max_rate", "max_bits"}
+                   "playable"}
         db.update("devices", dev_id, {k: v2 for k, v2 in fields.items() if k in allowed}, allowed)
     _user_unmounted.discard(key)
     scan()

@@ -86,6 +86,8 @@ function BackupSection({ s }: { s: Settings }) {
   const list = useS((st) => st.backups) || [];
   const job = useS((st) => st.jobs.find((j) => j.kind === 'backup' && (j.state === 'running' || j.state === 'queued')));
   const file = useRef<HTMLInputElement>(null);
+  const all = useS((st) => st.devices);
+  const devs = all.filter((d) => d.registered);
   const kindLabel: Record<string, string | null> = { manual: null, auto: '自動', restore: '戻す前' };
   return (
     <div className="grp"><Gh>バックアップ</Gh>
@@ -103,6 +105,17 @@ function BackupSection({ s }: { s: Settings }) {
       <Line label="音楽ファイルも含める" hint={<span className="num">+{gb(s._info.music_bytes)}</span>}>
         <Switch on={s.backup_music} onChange={(v) => setSetting('backup_music', v)} />
       </Line>
+      {s.backup_music && devs.length ? (
+        <div className="nested">{devs.map((d) => (
+          <Line key={d.id} label={<span className="bk-dev"><Dot d={d} />{d.nickname}
+            <span className="num faint">{d.mounted ? gb(s._info.music_by_device[d.id!] || 0) : d.connected ? '未マウント' : '未接続'}</span></span>}>
+            <Switch on={d.backup_music} onChange={async (v) => {
+              await api('PATCH', `/devices/${d.id}`, { backup_music: v });
+              set({ settings: await api<Settings>('GET', '/settings') }); syncState();
+            }} />
+          </Line>
+        ))}</div>
+      ) : null}
       <Line label="ジャケットも含める" hint={<span className="num">+{gb(s._info.art_bytes)}</span>}>
         <Switch on={s.backup_art} onChange={(v) => setSetting('backup_art', v)} />
       </Line>
