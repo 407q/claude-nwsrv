@@ -14,7 +14,7 @@ export function FormatSection({ d, set }: { d: DeviceConfig; set: SetFn }) {
     <div className="grp"><Gh>保存形式</Gh>
       <Line label="書き込むときの形式">
         <button className={`fmt${d.default_format !== 'keep' ? ' set' : ''}`} style={{ height: 30, fontSize: 13, padding: '0 10px' }}
-          onClick={(e) => formatMenu(e.currentTarget, d.default_format, (v) => set('default_format', v))}>
+          onClick={(e) => formatMenu(e.currentTarget, d.default_format, (v) => set('default_format', v), { can: d.playable })}>
           {fmtLabel(d.default_format)}<Icon name="updown" />
         </button>
       </Line>
@@ -22,12 +22,6 @@ export function FormatSection({ d, set }: { d: DeviceConfig; set: SetFn }) {
       {d.default_format === 'keep' ? null : (
         <div className="nested"><Line label="アップロードしたファイルを既定でこの形式に変換"><Switch on={d.convert_uploads} onChange={(v) => set('convert_uploads', v)} /></Line></div>
       )}
-      <Line label="再生できる上限">
-        <div className="row-inline" style={{ gap: 6 }}>
-          <Seg options={[[0, 'なし'], [44100, '44.1'], [48000, '48'], [96000, '96'], [192000, '192']]} value={d.max_rate || 0} onPick={(v) => set('max_rate', v)} cls="kHz" />
-          <Seg options={[[0, 'なし'], [16, '16'], [24, '24']]} value={d.max_bits || 0} onPick={(v) => set('max_bits', v)} cls="bit" />
-        </div>
-      </Line>
     </div>
   );
 }

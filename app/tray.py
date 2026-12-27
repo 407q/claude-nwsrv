@@ -8,7 +8,7 @@ from pathlib import Path
 
 import tempfile
 
-from . import art, db, index, jobs, ops, paths, tags, transcode
+from . import art, db, index, jobs, loudness, ops, settings, paths, tags, transcode
 from .config import DATA_DIR
 from .config import STAGING_DIR
 
@@ -51,12 +51,12 @@ def add_file(aid: str, src: Path, meta: dict, name="") -> str:
     dst = album_dir(aid) / f"{tid}.{ext}"
     shutil.move(str(src), str(dst))
     db.x("""INSERT INTO stage_tracks (id, album_id, ext, disc, track, title, artist, composer, duration,
-            codec, sample_rate, bits, channels, bitrate, size, art, name)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            codec, sample_rate, bits, channels, bitrate, size, art, name, gain, album_gain)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
          (tid, aid, ext, meta.get("disc") or 1, meta.get("track") or 0, meta.get("title", ""),
           meta.get("artist", ""), meta.get("composer", ""), meta.get("duration", 0), meta.get("codec", ""),
           meta.get("sample_rate", 0), meta.get("bits", 0), meta.get("channels", 0), meta.get("bitrate", 0),
-          dst.stat().st_size, meta.get("art", ""), name))
+          dst.stat().st_size, meta.get("art", ""), name, meta.get("gain"), meta.get("album_gain")))
     return tid
 
 
@@ -108,6 +108,7 @@ def ingest(files: list[tuple[str, Path]]) -> list[str]:
             if key_art:
                 db.x("UPDATE stage_albums SET art = ? WHERE id = ?", (key_art, aid))
         out.append(aid)
+    loudness.submit_stage(out)
     return out
 
 
@@ -170,7 +171,19 @@ def effective_format(a: dict, t: dict, dev: dict):
     return "keep", False
 
 
+def plan(a: dict, dev: dict) -> list[str]:
+    """What the album's tracks will be written as on this DAP, "keep" for the ones that go as they are."""
+    can = transcode.playable(dev["playable"])
+    out = {}
+    for t in a["tracks"]:
+        spec, explicit = effective_format(a, t, dev)
+        out[transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], can, dev["default_format"])] = 1
+    return list(out)
+
+
 def _commit(job, aid: str, device_id: str):
+    if settings.get("measure"):
+        loudness.measure_stage(aid)     # usually done by now; otherwise this waits for it, or does it
     a = get(aid)
     if not a:
         raise RuntimeError("gone")
@@ -190,6 +203,7 @@ def _commit(job, aid: str, device_id: str):
     dt = max(t["disc"] for t in a["tracks"])
     album_art = art.read(a["art"])
     pa = {**a, "albumartist": index.path_artist(a["albumartist"], [t["artist"] for t in a["tracks"]])}
+    can = transcode.playable(dev["playable"])
     done, album_id = 0, None
     work = Path(tempfile.mkdtemp(prefix="write-", dir=DATA_DIR))
     try:
@@ -197,9 +211,9 @@ def _commit(job, aid: str, device_id: str):
             job.progress(done / total, f"{i + 1}/{len(trs)}")
             src = file_of(t)
             spec, explicit = effective_format(a, t, dev)
-            target = transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], ops.limits(dev))
+            target = transcode.resolve(spec, t["codec"], explicit, t["sample_rate"], t["bits"], can, dev["default_format"])
             if target != "keep":
-                src = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], ops.limits(dev))
+                src = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], can)
             ext = src.suffix.lstrip(".").lower()
             tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
             tags.write(src, ops.flat_tags(a, t), art.read(t["art"]) if t["art"] else album_art, tt, dt)

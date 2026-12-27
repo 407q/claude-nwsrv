@@ -1,8 +1,11 @@
 """Detect USB mass-storage volumes, match them to registered DAPs, mount them.
 
-A "volume" is one mountable filesystem on a USB-attached disk. A DAP that
-exposes internal memory and a microSD slot shows up as two volumes, and each
-can be registered independently (they share maker/model/serial).
+A "volume" is one mountable filesystem on a USB-attached disk. A DAP shows its
+internal memory and each microSD slot as volumes of their own, and each is
+registered independently (they share maker/model/serial). `unit` says which
+volumes sit in the same body, and `lun` which one of them it is: 0 is the
+internal memory, then the slots in order. Pulling the cable takes all of a body
+away at once, so ejecting and mounting act on all of it.
 
 Identity of a volume = (USB serial, filesystem UUID). The filesystem UUID
 alone is usually unique for FAT/exFAT (volume serial), the USB serial guards
@@ -16,9 +19,10 @@ import shutil
 import subprocess
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
-from . import db, hub, index, jobs, settings, uevent
+from . import db, hub, index, jobs, settings, transcode, uevent
 from .config import FAKE_DEVICES, MOUNT_ROOT, SCAN_INTERVAL
 
 log = logging.getLogger("dapdock.devices")
@@ -43,11 +47,12 @@ DAP_VENDORS = {
     "04e8": "Samsung",
     "0e79": "Archos",
     "041e": "Creative",
-    "0b70": "Onkyo",
-    "0411": "Pioneer",
+    "0746": "Onkyo",
+    "08e4": "Pioneer",
 }
 DAP_HINTS = ("walkman", "dap", "player", "audio", "music", "fiio", "hiby",
-             "shanling", "ibasso", "astell", "cayin", "nw-", "zx", "mp3")
+             "shanling", "ibasso", "astell", "cayin", "nw-", "zx", "mp3",
+             "pioneer", "xdp-", "onkyo", "dp-s1", "dp-x1")
 
 _lock = threading.RLock()
 _volumes: dict[str, dict] = {}      # key -> volume (connected now)
@@ -72,6 +77,7 @@ def _usb_info(disk_name: str) -> dict:
     while p != p.parent:
         if (p / "idVendor").exists():
             return {
+                "unit": p.name,
                 "vid": _read(p / "idVendor"),
                 "pid": _read(p / "idProduct"),
                 "manufacturer": _read(p / "manufacturer"),
@@ -80,6 +86,22 @@ def _usb_info(disk_name: str) -> dict:
             }
         p = p.parent
     return {}
+
+
+def _maker(usb: dict) -> str:
+    """Onkyo and Pioneer players come from one company, which signs both "O&P Innovations"
+    under Onkyo's vendor ID. The brand on the body is in the product name."""
+    name = _clean(usb.get("manufacturer"))
+    if name == "O&P Innovations":
+        return "Pioneer" if _clean(usb.get("product")).upper().startswith("XDP") else "Onkyo"
+    return name
+
+
+def _lun(disk_name: str) -> int:
+    """The last part of the SCSI address (host:channel:target:lun)."""
+    addr = os.path.basename(os.path.realpath(f"/sys/block/{disk_name}/device"))
+    n = addr.rpartition(":")[2]
+    return int(n) if n.isdigit() else 0
 
 
 def _mounts() -> dict[str, str]:
@@ -120,12 +142,13 @@ def _clean(s):
 def _real_volumes() -> list[dict]:
     vols = []
     mounts = _mounts()
-    for disk in _lsblk():
-        if disk.get("type") != "disk" or disk.get("tran") != "usb":
-            continue
-        usb = _usb_info(disk["name"])
+    found = [(d, _usb_info(d["name"])) for d in _lsblk() if d.get("type") == "disk" and d.get("tran") == "usb"]
+    # Empty slots count too: the disk is there, with a size of 0.
+    slots = Counter(usb.get("unit") or d["name"] for d, usb in found)
+    for disk, usb in found:
+        unit = usb.get("unit") or disk["name"]
         vid = usb.get("vid", "")
-        vendor = _clean(usb.get("manufacturer")) or _clean(disk.get("vendor")) or DAP_VENDORS.get(vid, "")
+        vendor = _maker(usb) or _clean(disk.get("vendor")) or DAP_VENDORS.get(vid, "")
         model = _clean(usb.get("product")) or _clean(disk.get("model"))
         serial = usb.get("serial") or _clean(disk.get("serial"))
         # Partitions, or the bare disk when it carries a filesystem directly.
@@ -142,7 +165,7 @@ def _real_volumes() -> list[dict]:
             vols.append({
                 "key": f"{serial}|{fs_uuid or part['path']}",
                 "dev": part["path"],
-                "disk": disk["path"],
+                "disk": disk["path"], "unit": unit, "lun": _lun(disk["name"]), "slots": slots[unit],
                 "fs_uuid": fs_uuid,
                 "fstype": part.get("fstype") or "",
                 "label": part.get("label") or "",
@@ -177,6 +200,7 @@ def _fake_volumes() -> list[dict]:
             "fstype": "vfat", "label": meta.get("label", p.name.upper()),
             "size": 0, "usb_serial": f"FAKE{i}", "usb_id": "054c:0000",
             "vendor": meta.get("vendor", "Sony"), "model": meta.get("model", f"Simulated {p.name}"),
+            "unit": meta.get("unit", key), "lun": meta.get("lun", 0), "slots": meta.get("slots", 1),
             "system_mount": str(p) if key in _fake_mounted else None,
             "likely_dap": True, "fake": True,
         })
@@ -243,6 +267,8 @@ def scan():
             row = _match(v, rows)
             v["device_id"] = row["id"] if row else None
             if row:
+                if v["model"] and (row["vendor"], row["model"]) != (v["vendor"], v["model"]):
+                    db.x("UPDATE devices SET vendor = ?, model = ? WHERE id = ?", (v["vendor"], v["model"], row["id"]), quiet=True)
                 # Only what changed: scans run on every uevent and mount change.
                 if db.now() - (row["last_seen"] or 0) > 60:
                     db.x("UPDATE devices SET last_seen = ? WHERE id = ?", (db.now(), row["id"]), quiet=True)
@@ -297,6 +323,15 @@ def _usage(path):
         return None
 
 
+def reread_stale():
+    """After an upgrade some files must be read again (db.upgrade_rows). Mounting a DAP does
+    that; this is for one that was mounted already. Its blank tags must not reach an edit."""
+    for d in db.q("SELECT DISTINCT device_id AS id FROM tracks WHERE mtime = 0"):
+        mp = mountpoint(d["id"])
+        if mp:
+            request_scan(d["id"], Path(mp))
+
+
 def request_scan(device_id: str, mp: Path):
     """Re-read the DAP's contents in the background (skips unchanged files)."""
     if any(j["kind"] == "scan" for j in jobs.active(device_id)):
@@ -304,22 +339,36 @@ def request_scan(device_id: str, mp: Path):
     jobs.submit(device_id, "scan", lambda j: index.scan(device_id, mp, j), device_id=device_id)
 
 
+def _place(v: dict | None) -> dict:
+    return {"unit": v["unit"], "lun": v["lun"], "slots": v["slots"]} if v else {"unit": None, "lun": 0, "slots": 1}
+
+
 def listing() -> list[dict]:
     """Registered devices (connected or not) followed by unregistered volumes."""
     rows = db.q("""SELECT d.*, (SELECT COUNT(*) FROM albums a WHERE a.device_id = d.id) AS album_count,
-                    (SELECT COUNT(*) FROM tracks t WHERE t.device_id = d.id) AS track_count
+                    (SELECT COUNT(*) FROM tracks t WHERE t.device_id = d.id) AS track_count,
+                    (SELECT COUNT(*) FROM tracks t WHERE t.device_id = d.id AND t.gain IS NULL) AS unmeasured
                     FROM devices d ORDER BY created_at""")
     with _lock:
-        vols = list(_volumes.values())
+        vols = sorted(_volumes.values(), key=lambda v: (v["unit"], v["lun"]))
+    # The volumes of one body next to each other, the internal memory first.
+    first = {}
+    for i, r in enumerate(rows):
+        v = next((v for v in vols if v.get("device_id") == r["id"]), None)
+        first.setdefault(v["unit"] if v else r["id"], i)
+        r["_at"] = (first[v["unit"]], v["lun"]) if v else (i, 0)
+    rows.sort(key=lambda r: r.pop("_at"))
     out = []
     for r in rows:
         v = next((v for v in vols if v.get("device_id") == r["id"]), None)
         mp = v.get("system_mount") if v else None
         out.append({
             **r, "automount": bool(r["automount"]), "convert_uploads": bool(r["convert_uploads"]), "registered": True,
+            "backup_music": bool(r["backup_music"]), "playable": transcode.playable(r["playable"]),
             "connected": v is not None, "mounted": bool(mp),
             "key": v["key"] if v else None, "fstype": v["fstype"] if v else "",
             "label": v["label"] if v else "", "size": v["size"] if v else 0,
+            **_place(v), "unmeasured": r["unmeasured"],
             # Last known usage stays visible while the DAP is away.
             "usage": (_usage(mp) if mp else None) or ({"total": r["usage_total"], "used": r["usage_used"],
                       "free": r["usage_total"] - r["usage_used"]} if r["usage_total"] else None),
@@ -332,7 +381,7 @@ def listing() -> list[dict]:
             "id": None, "registered": False, "connected": True, "mounted": bool(v["system_mount"]),
             "key": v["key"], "vendor": v["vendor"], "model": v["model"], "label": v["label"],
             "fstype": v["fstype"], "size": v["size"], "likely_dap": v["likely_dap"],
-            "usb_id": v["usb_id"], "usage": None, "fake": v["fake"],
+            **_place(v), "usb_id": v["usb_id"], "usage": None, "fake": v["fake"],
         })
     return out
 
@@ -356,7 +405,7 @@ def register(key: str, fields: dict | None = None) -> str:
     if fields:
         allowed = {"color", "music_root", "path_template", "default_format", "convert_uploads",
                    "playlist_dir", "playlist_sep", "playlist_ext", "playlist_enc", "playlist_paths", "automount",
-                   "max_rate", "max_bits"}
+                   "playable"}
         db.update("devices", dev_id, {k: v2 for k, v2 in fields.items() if k in allowed}, allowed)
     _user_unmounted.discard(key)
     scan()
@@ -393,6 +442,16 @@ def unmount(device_id: str):
         _unmount(v)
         v["system_mount"] = None
     scan()
+
+
+def body(device_id: str) -> list[str]:
+    """This volume and the other registered ones in the same DAP."""
+    with _lock:
+        v = next((v for v in _volumes.values() if v.get("device_id") == device_id), None)
+        if not v:
+            raise KeyError(device_id)
+        rest = sorted((o for o in _volumes.values() if o["unit"] == v["unit"] and o.get("device_id")), key=lambda o: o["lun"])
+        return [o["device_id"] for o in rest]
 
 
 def forget(device_id: str):

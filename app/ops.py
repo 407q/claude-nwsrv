@@ -222,7 +222,8 @@ def convert(job, track_ids: list[str], spec: str):
         return {}
     dev_id = db.one("SELECT device_id FROM tracks WHERE id = ?", (track_ids[0],))["device_id"]
     mp = mountpoint(dev_id)
-    lim = limits(db.one("SELECT * FROM devices WHERE id = ?", (dev_id,)))
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (dev_id,))
+    can = transcode.playable(dev["playable"])
     work = Path(tempfile.mkdtemp(prefix="conv-", dir=DATA_DIR))
     changed = []
     try:
@@ -231,12 +232,12 @@ def convert(job, track_ids: list[str], spec: str):
             t = db.one("SELECT * FROM tracks WHERE id = ?", (tid,))
             if not t:
                 continue
-            target = transcode.resolve(spec, t["codec"], True, t["sample_rate"], t["bits"], lim)
+            target = transcode.resolve(spec, t["codec"], True, t["sample_rate"], t["bits"], can, dev["default_format"])
             if target == "keep":
                 continue
             a = album(t["album_id"])
             src = mp / t["path"]
-            out = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], lim)
+            out = transcode.convert(src, target, work, t["bits"] or 16, t["sample_rate"], can)
             dt = max(x["disc"] for x in a["tracks"])
             tt = sum(1 for o in a["tracks"] if o["disc"] == t["disc"])
             own = bool(t["art"]) and t["art"] != a["art"]
@@ -481,8 +482,31 @@ def _match_key(albumartist: str, album_title: str, t: dict):
     return (albumartist.strip().casefold(), album_title.strip().casefold(), t["disc"], t["track"], t["title"].strip().casefold())
 
 
-def limits(dev: dict) -> dict:
-    return {"max_rate": dev.get("max_rate") or 0, "max_bits": dev.get("max_bits") or 0}
+def _transfer_rows(track_ids=(), album_ids=(), playlist_ids=()) -> list[dict]:
+    wanted = list(_tracks_of(track_ids, album_ids))
+    for pid in playlist_ids:
+        wanted += [r["track_id"] for r in db.q(
+            "SELECT track_id FROM playlist_items WHERE playlist_id = ? AND track_id IS NOT NULL ORDER BY pos", (pid,))]
+    rows = [db.one("""SELECT t.*, a.title AS atitle, a.albumartist, a.year, a.genre, a.art AS aart
+                      FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.id = ?""", (tid,)) for tid in dict.fromkeys(wanted)]
+    return [r for r in rows if r]
+
+
+def _on_device(device_id: str) -> dict:
+    return {_match_key(r["albumartist"], r["atitle"], r): r["id"] for r in db.q(
+        """SELECT t.id, t.disc, t.track, t.title, a.title AS atitle, a.albumartist
+           FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.device_id = ?""", (device_id,))}
+
+
+def transfer_preview(dst: str, album_ids=(), track_ids=(), playlist_ids=()) -> dict:
+    """What "as it is" would really mean: the tracks the target cannot play are converted anyway."""
+    dev = db.one("SELECT * FROM devices WHERE id = ?", (dst,))
+    can, have = transcode.playable(dev["playable"]), _on_device(dst)
+    todo = [r for r in _transfer_rows(track_ids, album_ids, playlist_ids)
+            if _match_key(r["albumartist"], r["atitle"], r) not in have]
+    to = [s for s in (transcode.resolve("keep", r["codec"], False, r["sample_rate"], r["bits"], can, dev["default_format"])
+                      for r in todo) if s != "keep"]
+    return {"tracks": len(todo), "converted": len(to), "formats": sorted(set(to))}
 
 
 def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(), convert_to_default=False):
@@ -491,21 +515,8 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
     again; playlists are recreated on the target pointing at its own files."""
     mps, mpd = mountpoint(src), mountpoint(dst)
     dev_d = db.one("SELECT * FROM devices WHERE id = ?", (dst,))
-    wanted = list(_tracks_of(track_ids, album_ids))
-    for pid in playlist_ids:
-        wanted += [r["track_id"] for r in db.q(
-            "SELECT track_id FROM playlist_items WHERE playlist_id = ? AND track_id IS NOT NULL ORDER BY pos", (pid,))]
-    seen, order = set(), []
-    for t in wanted:
-        if t not in seen:
-            seen.add(t)
-            order.append(t)
-    rows = [db.one("""SELECT t.*, a.title AS atitle, a.albumartist, a.year, a.genre, a.art AS aart
-                      FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.id = ?""", (tid,)) for tid in order]
-    rows = [r for r in rows if r]
-    have = {_match_key(r["albumartist"], r["atitle"], r): r["id"] for r in db.q(
-        """SELECT t.id, t.disc, t.track, t.title, a.title AS atitle, a.albumartist
-           FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.device_id = ?""", (dst,))}
+    rows = _transfer_rows(track_ids, album_ids, playlist_ids)
+    have = _on_device(dst)
     mk = lambda r: _match_key(r["albumartist"], r["atitle"], r)
     todo = [r for r in rows if mk(r) not in have]
     total = sum(r["size"] for r in todo) or 1
@@ -525,7 +536,7 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
         job.progress(done / total)
 
     touched = set()
-    lim = limits(dev_d)
+    can = transcode.playable(dev_d["playable"])
     spec = dev_d["default_format"] if convert_to_default else "keep"
     work = Path(tempfile.mkdtemp(prefix="xfer-", dir=DATA_DIR))
     for i, r in enumerate(todo):
@@ -534,10 +545,10 @@ def transfer(job, src: str, dst: str, album_ids=(), track_ids=(), playlist_ids=(
             path_albums[r["album_id"]] = album_for_paths(db.one("SELECT * FROM albums WHERE id = ?", (r["album_id"],)))
         a = path_albums[r["album_id"]]
         source = mps / r["path"]
-        # Convert to the target's default if asked; always fit the target's playback limits.
-        target = transcode.resolve(spec, r["codec"], False, r["sample_rate"], r["bits"], lim)
+        # Convert to the target's default if asked; always end up with something it plays.
+        target = transcode.resolve(spec, r["codec"], False, r["sample_rate"], r["bits"], can, dev_d["default_format"])
         if target != "keep":
-            source = transcode.convert(source, target, work, r["bits"] or 16, r["sample_rate"], lim)
+            source = transcode.convert(source, target, work, r["bits"] or 16, r["sample_rate"], can)
             src_album = {"title": r["atitle"], "albumartist": r["albumartist"], "year": r["year"], "genre": r["genre"]}
             tt = db.one("SELECT COUNT(*) AS n FROM tracks WHERE album_id = ? AND disc = ?", (r["album_id"], r["disc"]))["n"]
             tags.write(source, flat_tags(src_album, r), art.read(r["art"] or r["aart"]), tt, disctotals[r["album_id"]])

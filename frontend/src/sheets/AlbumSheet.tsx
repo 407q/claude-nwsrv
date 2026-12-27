@@ -1,7 +1,7 @@
 /* One editor, two back ends (DESIGN.md §11): the same look whether the album is on a DAP or waiting in the tray. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../icons';
-import { artSrc, fmtLabel, fmtTag, gb, mmss } from '../lib/format';
+import { decibel, artSrc, fmtLabel, fmtTag, gb, mmss } from '../lib/format';
 import type { AlbumDetail, Track } from '../lib/types';
 import { formatMenu, playlistMenu, transferMenu } from '../components/menus';
 import { Arm, Cover, Dot, Ed, TipBtn } from '../components/ui';
@@ -121,7 +121,7 @@ export function AlbumSheet({ sh }: { sh: AlbumSheetT }) {
             <button className="btn outline" disabled={ro} onClick={(e) => playlistMenu(e.currentTarget, { album_ids: [a.id] })}><Icon name="listPlus" />プレイリスト</button>
             <button className="btn outline" disabled={ro} onClick={(e) => formatMenu(e.currentTarget, '', async (spec) => {
               await api('POST', `/albums/${a.id}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
-            }, { keep: false })}><Icon name="wave" />形式</button>
+            }, { keep: false, can: cur()?.playable })}><Icon name="wave" />形式</button>
           </div>
         )}
         <div className="tracks" id="tracks"><TrackRows a={a} ro={ro} isTray={isTray} /></div>
@@ -220,10 +220,10 @@ function TrackSheet({ sh, a, tid }: { sh: AlbumSheetT; a: AlbumDetail; tid: stri
   const fmtCtl = isTray
     ? <button className={`fmt${t.format ? ' set' : ''}`} style={{ marginLeft: 8 }} onClick={(e) => formatMenu(e.currentTarget, t.format || 'auto', async (v) => {
       setAlbum(await src.patchTrack(tid, { format: v === 'auto' ? '' : v }));
-    }, { auto: `アルバムに従う（${trayFormat(a)}）` })}>{t.format ? fmtLabel(t.format) : <span className="from">アルバムに従う</span>}<Icon name="updown" /></button>
+    }, { auto: `アルバムに従う（${trayFormat(a)}）`, can: cur()?.playable })}>{t.format ? fmtLabel(t.format) : <span className="from">アルバムに従う</span>}<Icon name="updown" /></button>
     : ro ? null : <button className="fmt" style={{ marginLeft: 8 }} onClick={(e) => formatMenu(e.currentTarget, '', async (spec) => {
       await api('POST', `/tracks/${tid}/convert`, { format: spec }); toast(fmtLabel(spec)); syncState();
-    }, { keep: false })}>変える<Icon name="updown" /></button>;
+    }, { keep: false, can: cur()?.playable })}>変える<Icon name="updown" /></button>;
   return (
     <SheetBody foot={ro ? null : <>
       <Arm title="曲を削除" icon="trash" onCommit={async () => {
@@ -267,6 +267,7 @@ function TrackSheet({ sh, a, tid }: { sh: AlbumSheetT; a: AlbumDetail; tid: stri
           {kv('トラック', <Ed value={String(t.track)} placeholder="#" cls="num" save={save('track')} inputMode="numeric" style={{ width: '8ch' }} />)}
           <div className="k" style={{ marginTop: 20 }}>形式</div>
           <div className="v" style={{ marginTop: 20, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}><span className="stat">{fileInfo}</span>{fmtCtl}</div>
+          {t.gain != null ? kv('音量', <div className="v stat" title="ReplayGain">{decibel(t.gain)}{t.album_gain != null ? <span className="faint"> · アルバム {decibel(t.album_gain)}</span> : null}</div>) : null}
           {kv('ファイル', <div className="v mono">{isTray ? t.name : t.path}</div>)}
           {!isTray && t.playlists?.length ? kv('プレイリスト', <div className="chips">{t.playlists.map((p) => (
             <button key={p.id} className="chip" onClick={() => { closeSheet(); setView(`pl:${p.id}`); }}><Icon name="list" />{p.name}</button>

@@ -3,7 +3,7 @@
 A backup is one .tar.zst archive (tar, compressed with Zstandard). The settings, every registered DAP with its settings and
 each DAP's index (albums, tracks with their tags and paths, playlists) are
 small JSON files. The music of every DAP that is mounted when the backup is
-made goes in with its folder structure as it is on the DAP:
+made (and not switched off for it) goes in with its folder structure as it is on the DAP:
 
     manifest.json           format, time, counts, what each DAP contributed
     settings.json
@@ -178,13 +178,15 @@ def _folder_names(devs: list[dict]) -> dict[str, str]:
     return names
 
 
-def music_bytes() -> int:
-    """How much music a backup made now would hold: what the mounted DAPs carry, by the index."""
-    total = 0
-    for d in db.q("SELECT id FROM devices"):
-        if devices.mountpoint(d["id"]):
-            total += db.one("SELECT COALESCE(SUM(size), 0) AS n FROM tracks WHERE device_id = ?", (d["id"],))["n"]
-    return total
+def _with_music() -> list[str]:
+    """The DAPs whose music goes into a backup made now: mounted, and not switched off for it."""
+    return [d["id"] for d in db.q("SELECT id FROM devices WHERE backup_music = 1") if devices.mountpoint(d["id"])]
+
+
+def music_sizes() -> dict:
+    """How much music each DAP carries, by the index, and how much a backup made now would hold."""
+    by = {r["device_id"]: r["n"] for r in db.q("SELECT device_id, SUM(size) AS n FROM tracks GROUP BY device_id")}
+    return {"music_by_device": by, "music_bytes": sum(by.get(i, 0) for i in _with_music())}
 
 
 def _fingerprint(snap: dict, music_ids: list[str], include_art: bool) -> str:
@@ -215,10 +217,10 @@ def create(include_art: bool | None = None, include_music: bool | None = None, k
     folders = _folder_names(snap["devices"])
     music: dict[str, list] = {}
     if include_music:
-        for d in snap["devices"]:
-            mp = devices.mountpoint(d["id"])
+        for dev_id in _with_music():
+            mp = devices.mountpoint(dev_id)
             if mp:
-                music[d["id"]] = _music_files(mp)
+                music[dev_id] = _music_files(mp)
     keys = sorted(art_keys()) if include_art else []
     total = sum(sz for files in music.values() for _, _, sz in files) + sum(art.path(k).stat().st_size for k in keys)
     free = shutil.disk_usage(BACKUP_DIR).free
@@ -409,6 +411,10 @@ def restore(name: str) -> dict:
             items = [{**it, "raw": it.get("raw") or ("/" + it["path"] if it.get("path") else "")}
                      for it in lib["playlist_items"]]
             _insert(con, "playlist_items", items, [c for c in cols["playlist_items"]])
+        if devs and "playable" not in devs[0]:
+            db.upgrade_rows(con)
+        if any("gain" not in t for d in libs.values() for t in d["tracks"][:1]):
+            db.reread_tracks(con)
     # Mounted DAPs: put back the music they no longer have, then read them again,
     # so the index matches their files and missing playlists are written back.
     devices.scan()
@@ -497,7 +503,7 @@ def tick():
     if jobs.active("backup"):
         return
     latest = listing()
-    music_ids = [d["id"] for d in db.q("SELECT id FROM devices") if devices.mountpoint(d["id"])] if settings.get("backup_music") else []
+    music_ids = _with_music() if settings.get("backup_music") else []
     if latest and latest[0]["fingerprint"] == _fingerprint(snapshot(), music_ids, settings.get("backup_art")):
         return
     submit_create(kind="auto")

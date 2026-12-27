@@ -13,6 +13,7 @@ DEFAULTS = {
     "default_root": "Music",
     "default_template": "{albumartist}/{album}/{discprefix}{track:02} {title}",
     "default_playlist_dir": "Playlists",
+    "measure": True,                 # measure the loudness of what comes into the tray (ReplayGain tags)
     "compilation_label": "various",  # various ("Various Artists") | names ("A、B、他3名")
     "backup_interval": "weekly",     # off | daily | weekly (only when something changed)
     "backup_keep": 3,                # automatic backups to keep; ones made by hand stay

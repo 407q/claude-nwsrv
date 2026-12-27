@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../icons';
 import { fmtLabel, gb, vars } from '../lib/format';
-import type { Device } from '../lib/types';
+import type { Device, Playable } from '../lib/types';
 import { api, clearSel, closePop, connected, cur, popover, S, set, setView, syncState, toast, useS } from '../store';
 import { Dot } from './ui';
 
@@ -48,11 +48,12 @@ export const PopNote = ({ children }: { children: ReactNode }) => (
 
 /* Format picker: formats as rows; the chosen row opens its quality steps (DESIGN.md §15). */
 export function formatMenu(anchor: HTMLElement, current: string, onPick: (v: string) => void,
-  { auto = null, keep = true }: { auto?: string | null; keep?: boolean } = {}) {
-  popover(anchor, () => <FormatMenu current={current} onPick={onPick} auto={auto} keep={keep} />, { width: 260 });
+  { auto = null, keep = true, can }: { auto?: string | null; keep?: boolean; can?: Playable } = {}) {
+  popover(anchor, () => <FormatMenu current={current} onPick={onPick} auto={auto} keep={keep} can={can} />, { width: 260 });
 }
 
-function FormatMenu({ current, onPick, auto, keep }: { current: string; onPick: (v: string) => void; auto: string | null; keep: boolean }) {
+function FormatMenu({ current, onPick, auto, keep, can }:
+  { current: string; onPick: (v: string) => void; auto: string | null; keep: boolean; can?: Playable }) {
   const cat = useS((s) => s.formats) || {};
   const [cf, cq] = (current || 'keep').split(':');
   const [open, setOpen] = useState<string | null>(cf in cat ? cf : null);
@@ -62,9 +63,10 @@ function FormatMenu({ current, onPick, auto, keep }: { current: string; onPick: 
       {auto ? <PopRow lead={current === 'auto' ? <Icon name="check" /> : null} label="既定" aux={<span className="note">{auto}</span>} onClick={() => onPick('auto')} /> : null}
       {keep ? <PopRow lead={current === 'keep' ? <Icon name="check" /> : null} label="そのまま" onClick={() => onPick('keep')} /> : null}
       {auto || keep ? <div className="sep" /> : null}
-      {Object.entries(cat).map(([f, info]) => (
+      {/* What the DAP cannot play stays in its place, but cannot be chosen. */}
+      {Object.entries(cat).filter(([, i]) => i.encode).map(([f, info]) => (
         <Fragment key={f}>
-          <button className="row" role="menuitem" onClick={() => (info.q.length ? setOpen(f) : pick(f))}>
+          <button className="row" role="menuitem" disabled={can && !can[f]} onClick={() => (info.q.length ? setOpen(f) : pick(f))}>
             {cf === f ? <Icon name="check" /> : <span />}<span>{info.label}</span><span className="note">{info.lossless ? '可逆' : ''}</span>
           </button>
           {open === f && info.q.length ? (
@@ -97,25 +99,31 @@ export function transferMenu(anchor: HTMLElement, what: What) {
   }, { up: anchor.closest('.actionbar') != null, width: 260 });
 }
 
-async function doTransfer(d: Device, what: What, convert: boolean) {
+interface Preview { tracks: number; converted: number; formats: string[] }
+const previewOf = (d: Device, what: What) => api<Preview>('POST', '/transfer/preview', { to: d.id, ...what });
+const converted = (p: Preview | null) => (p?.converted ? `再生できない ${p.converted} 曲は ${p.formats.map(fmtLabel).join('、')} に` : '');
+
+async function doTransfer(d: Device, what: What, convert: boolean, p: Preview | null = null) {
   await api('POST', '/transfer', { from: S().dev, to: d.id, ...what, convert });
-  toast(`→ ${d.nickname}`); clearSel(); syncState();
+  toast(`→ ${d.nickname}${!convert && converted(p) ? ` · ${converted(p)}` : ''}`); clearSel(); syncState();
 }
 
 /* Two answers, two big buttons (DESIGN.md §12). When the target keeps files as they are,
    both answers are the same, so there is nothing to ask. */
-function transferDialog(d: Device, what: What) {
-  if (!d.default_format || d.default_format === 'keep') { doTransfer(d, what, false); return; }
+async function transferDialog(d: Device, what: What) {
+  if (!d.default_format || d.default_format === 'keep') { doTransfer(d, what, false, await previewOf(d, what)); return; }
   set({ dialog: () => <TransferDialog d={d} what={what} /> });
 }
 
 function TransferDialog({ d, what }: { d: Device; what: What }) {
   const src = cur();
   const first = useRef<HTMLButtonElement>(null);
+  const [pre, setPre] = useState<Preview | null>(null);
+  useEffect(() => { previewOf(d, what).then(setPre).catch(() => {}); }, [d, what]);
   const n = (what.albums || what.tracks || what.playlists || []).length;
   const unit = what.albums ? 'アルバム' : what.tracks ? '曲' : 'プレイリスト';
   const close = () => set({ dialog: null });
-  const pick = (convert: boolean) => { close(); doTransfer(d, what, convert); };
+  const pick = (convert: boolean) => { close(); doTransfer(d, what, convert, pre); };
   useEffect(() => {
     first.current?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -135,7 +143,7 @@ function TransferDialog({ d, what }: { d: Device; what: What }) {
           <Icon name="wave" /><span>{fmtLabel(d.default_format)} に変換</span>
         </button>
         <button className="opt" style={vars({ '--oc': `var(--a${(src?.color ?? 0) % 8})` })} onClick={() => pick(false)}>
-          <Icon name="send" /><span>そのままの形式で送る</span>
+          <Icon name="send" /><span>そのままの形式で送る{converted(pre) ? <small className="num">{converted(pre)}</small> : null}</span>
         </button>
       </div>
     </div>
